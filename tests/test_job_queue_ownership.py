@@ -155,6 +155,44 @@ def _wait_for_db_status(db_path: Path | str, job_id: str, status: str,
     return False
 
 
+def test_active_retry_index_is_unique_for_queued_and_running_clones(
+    db_path: Path,
+) -> None:
+    _init_schema(db_path)
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?",
+            ("idx_background_jobs_active_retry",),
+        ).fetchone()
+        assert row is not None
+        sql = row["sql"].upper()
+        assert "UNIQUE" in sql
+        assert "WHERE RETRY_OF IS NOT NULL" in sql
+        assert [
+            info["name"]
+            for info in conn.execute("PRAGMA index_info(idx_background_jobs_active_retry)")
+        ] == ["retry_of"]
+
+        insert = (
+            "INSERT INTO background_jobs (id, type, title, status, retry_of)"
+            " VALUES (?, 'validation', 'Job', ?, ?)"
+        )
+        conn.execute(insert, ("clone-1", "queued", "original"))
+        conn.commit()
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(insert, ("clone-2", "running", "original"))
+        conn.rollback()
+        conn.execute(insert, ("clone-3", "failed", "original"))
+        conn.commit()
+        count = conn.execute(
+            "SELECT COUNT(*) FROM background_jobs WHERE retry_of = ?", ("original",)
+        ).fetchone()[0]
+        assert count == 2
+    finally:
+        conn.close()
+
+
 def test_reconciliation_leaves_a_live_job_alone_and_reaps_an_orphan(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-live", owner="live-worker")

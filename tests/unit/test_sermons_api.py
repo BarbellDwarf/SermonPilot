@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -218,6 +219,34 @@ def test_state_filter_combines_with_search(client: TestClient) -> None:
     assert [item["id"] for item in body["items"]] == ["s-review"]
     assert body["total"] == 1
     assert sum(body["counts"].values()) == 9
+
+
+def test_state_filter_respects_title_sort(client: TestClient) -> None:
+    body = client.get("/api/sermons", params={"state": "draft", "sort": "title"}).json()
+    assert [item["title"] for item in body["items"]] == [
+        "Draft",
+        "Latest approved",
+        "Unknown",
+    ]
+    assert body["total"] == 3
+
+
+def test_state_filter_respects_duration_sort(client: TestClient, fixture_db: str) -> None:
+    conn = sqlite3.connect(fixture_db)
+    conn.executemany(
+        "UPDATE sermons SET duration = ? WHERE id = ?",
+        [(120.0, "s-draft"), (600.0, "s-unknown"), (30.0, "s-latest-approved")],
+    )
+    conn.commit()
+    conn.close()
+
+    body = client.get("/api/sermons", params={"state": "draft", "sort": "duration"}).json()
+    assert [item["id"] for item in body["items"]] == [
+        "s-unknown",
+        "s-draft",
+        "s-latest-approved",
+    ]
+    assert body["total"] == 3
 
 
 def test_state_filter_rejects_unknown_values(client: TestClient) -> None:

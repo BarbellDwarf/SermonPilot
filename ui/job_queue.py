@@ -123,6 +123,8 @@ _JOB_OPTIONAL_COLUMNS: dict[str, str] = {
 
 _JOB_WORKER_DISABLED_VALUES = frozenset({"0", "false", "no", "off"})
 
+_RETRY_INDEX_WARNED = False
+
 
 def _job_worker_enabled_from_env() -> bool:
     value = os.environ.get("SERMONPILOT_JOB_WORKER_ENABLED", "1")
@@ -252,8 +254,15 @@ def _ensure_job_columns(conn) -> set[str]:
                 " ON background_jobs(retry_of)"
                 " WHERE retry_of IS NOT NULL AND status IN ('queued', 'running')"
             )
-        except Exception:
-            pass
+        except sqlite3.Error as exc:
+            global _RETRY_INDEX_WARNED
+            if not _RETRY_INDEX_WARNED:
+                _RETRY_INDEX_WARNED = True
+                logger.warning(
+                    "Could not create the active-retry unique index; retry dedupe "
+                    "may allow duplicate clones across processes: %s",
+                    exc,
+                )
     return present
 
 
@@ -1094,7 +1103,11 @@ class JobQueue:
         return retried
 
     def _active_retry_clone(self, job_id: str) -> str | None:
-        """Return an existing queued/running clone of ``job_id``, if any."""
+        """Return an existing queued/running clone of ``job_id``, if any.
+
+        Paused clones are deliberately not active: nothing pauses a retry
+        clone today, and a paused clone should not hold a fresh retry back.
+        """
         if self.db is not None:
             try:
                 with self.db.get_connection() as conn:
@@ -1733,6 +1746,19 @@ class JobQueue:
                     )
                     conn.commit()
                     return True
+        except sqlite3.IntegrityError as e:
+            if job.retry_of is not None:
+                # The active-retry index rejected a second clone; the winner
+                # is fetched by add_job's fallback, so this is expected.
+                logger.info(
+                    "Retry clone for %s is already active; reusing it: %s",
+                    job.retry_of,
+                    e,
+                )
+            else:
+                logger.error(f"Failed to save job {job.id} to database: {e}")
+                job.add_log(f"Failed to save job to database: {e}")
+            return False
         except Exception as e:
             logger.error(f"Failed to save job {job.id} to database: {e}")
             job.add_log(f"Failed to save job to database: {e}")

@@ -215,6 +215,30 @@ def test_retry_from_two_queue_instances_creates_one_clone(client, scoped_setup):
     assert _job_row(original_id)["status"] == "failed"
 
 
+def test_active_retry_clone_without_a_database_uses_memory(client, scoped_setup):
+    from ui.job_queue import JobQueue, JobStatus, JobType
+
+    queue = JobQueue(run_workers=False)
+    queue.db = None
+    clone_id = queue.add_job(
+        JobType.VALIDATION,
+        "Retry",
+        "Retry of job original",
+        retry_of="original",
+    )
+
+    assert queue._active_retry_clone("original") == clone_id
+
+    queue.get_job(clone_id).status = JobStatus.RUNNING
+    assert queue._active_retry_clone("original") == clone_id
+
+    queue.get_job(clone_id).status = JobStatus.PAUSED
+    assert queue._active_retry_clone("original") is None
+
+    queue.get_job(clone_id).status = JobStatus.FAILED
+    assert queue._active_retry_clone("original") is None
+
+
 def test_retry_ownership_matches_job_visibility(client, scoped_setup):
     original_id = "job-owned"
 
