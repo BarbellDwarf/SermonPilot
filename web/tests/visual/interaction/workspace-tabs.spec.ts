@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("desktop tabs use roving focus and keep every panel mounted", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === "mobile", "desktop and tablet tabs");
+  test.skip(testInfo.project.name !== "desktop", "desktop tabs");
   await page.goto("/teaching/s-01");
   const details = page.getByRole("tab", { name: "Details" });
   await expect(details).toHaveAttribute("aria-selected", "true");
@@ -25,8 +25,8 @@ test("desktop tabs use roving focus and keep every panel mounted", async ({ page
   }
 });
 
-test("mobile accordion rows remain keyboard accessible", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "mobile only");
+test("mobile and tablet accordion rows remain keyboard accessible", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "desktop", "below 1024 only");
   await page.goto("/teaching/s-01");
   await expect(page.getByRole("tablist")).toHaveCount(0);
   const transcript = page.locator("summary").filter({ hasText: "Transcript" }).first();

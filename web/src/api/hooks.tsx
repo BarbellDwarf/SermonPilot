@@ -29,6 +29,7 @@ import {
 import { api, filesApi, isLive, mediaApi, type ApiEditPlan, type ApiJob, type ApiMediaItem, type ApiSermonListItem } from "./client";
 
 export type LibrarySort = "date" | "title" | "duration";
+export type LibraryStateFilter = "all" | LifecycleState;
 
 export function describeLoadError(
   error: unknown,
@@ -205,21 +206,32 @@ function sortLibrarySermons(rows: LibrarySermon[], sort: LibrarySort): LibrarySe
   return sorted;
 }
 
-export function useLibrarySermons(query: string, sort: LibrarySort) {
+export function useLibrarySermons(
+  query: string,
+  sort: LibrarySort,
+  state: LibraryStateFilter = "all",
+) {
   const briefLoading = useBriefLoading();
   const [debouncedQuery, setDebouncedQuery] = useState(query);
-  const [paging, setPaging] = useState({ query, sort, pages: 1 });
+  const [paging, setPaging] = useState({ query, sort, state, pages: 1 });
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query), 250);
     return () => window.clearTimeout(timer);
   }, [query]);
-  const pages = paging.query === debouncedQuery && paging.sort === sort ? paging.pages : 1;
+  const pages =
+    paging.query === debouncedQuery && paging.sort === sort && paging.state === state
+      ? paging.pages
+      : 1;
   const live = useQuery({
-    queryKey: ["sermons", { search: debouncedQuery.trim(), sort, limit: LIBRARY_PAGE_SIZE * pages }],
+    queryKey: [
+      "sermons",
+      { search: debouncedQuery.trim(), sort, state, limit: LIBRARY_PAGE_SIZE * pages },
+    ],
     queryFn: () =>
       api.sermons({
         search: debouncedQuery.trim() || undefined,
         sort,
+        state: state === "all" ? undefined : state,
         limit: LIBRARY_PAGE_SIZE * pages,
       }),
     enabled: isLive,
@@ -234,8 +246,14 @@ export function useLibrarySermons(query: string, sort: LibrarySort) {
   const filtered = useMemo(() => sortLibrarySermons(loaded, sort), [loaded, sort]);
 
   const mockItems = useMemo(
-    () => sortLibrarySermons(librarySermons.filter((s) => matchesLibraryQuery(s, query)), sort),
-    [query, sort],
+    () =>
+      sortLibrarySermons(
+        librarySermons.filter(
+          (s) => matchesLibraryQuery(s, query) && (state === "all" || lifecycleOfSermon(s) === state),
+        ),
+        sort,
+      ),
+    [query, sort, state],
   );
 
   if (!isLive) {
@@ -259,7 +277,7 @@ export function useLibrarySermons(query: string, sort: LibrarySort) {
     total: serverTotal,
     hasMore: loaded.length < serverTotal,
     isLoadingMore: live.isFetching && !live.isPending,
-    loadMore: () => setPaging({ query, sort, pages: pages + 1 }),
+    loadMore: () => setPaging({ query, sort, state, pages: pages + 1 }),
     counts: live.data?.counts ? toLifecycleCounts(live.data.counts) : lifecycleCounts(loaded),
   };
 }

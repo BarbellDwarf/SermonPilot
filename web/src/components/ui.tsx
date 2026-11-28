@@ -610,15 +610,24 @@ export function SaveBar({
 }) {
   const { registry, id } = useDirtyRegistration(dirty);
   const previousDirty = useRef(dirty);
+  const saveRequested = useRef(false);
+  const statusRef = useRef<HTMLSpanElement>(null);
   const [saved, setSaved] = useState(false);
+  const [lingering, setLingering] = useState(false);
 
   useEffect(() => {
     let timeout: number | undefined;
     if (previousDirty.current && !dirty) {
       setSaved(true);
-      timeout = window.setTimeout(() => setSaved(false), 3000);
+      setLingering(false);
+      timeout = window.setTimeout(() => {
+        setSaved(false);
+        setLingering(true);
+      }, 3000);
     } else if (dirty) {
       setSaved(false);
+      setLingering(false);
+      saveRequested.current = false;
     }
     previousDirty.current = dirty;
     return () => {
@@ -626,15 +635,34 @@ export function SaveBar({
     };
   }, [dirty]);
 
-  if ((!dirty && !saved) || (registry?.activeSave && registry.activeSave !== id)) return null;
+  useEffect(() => {
+    if (dirty || !saved || !saveRequested.current) return;
+    saveRequested.current = false;
+    statusRef.current?.focus();
+  }, [dirty, saved]);
+
+  const visible = dirty || saved;
+  if ((!visible && !lingering) || (registry?.activeSave && registry.activeSave !== id)) return null;
 
   return (
     <div
-      data-testid="settings-save-bar"
-      className="sticky bottom-[calc(var(--chrome-bottom)+0.5rem)] z-10 -mx-4 -mb-4 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 shadow-sticky backdrop-blur md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+      data-testid={visible ? "settings-save-bar" : undefined}
+      className={
+        visible
+          ? "sticky bottom-[calc(var(--chrome-bottom)+0.5rem)] z-10 -mx-4 -mb-4 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 shadow-sticky backdrop-blur md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+          : "sr-only"
+      }
     >
       {dirty ? (
-        <Button variant="secondary" onClick={onSave} disabled={busy} aria-busy={busy}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            saveRequested.current = true;
+            onSave();
+          }}
+          disabled={busy}
+          aria-busy={busy}
+        >
           {busy ? "Saving…" : label}
         </Button>
       ) : null}
@@ -647,7 +675,7 @@ export function SaveBar({
           Unsaved changes.
         </span>
       ) : (
-        <span className="text-xs text-muted" role="status">
+        <span ref={statusRef} tabIndex={-1} className="rounded-sm text-xs text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" role="status">
           Saved.
         </span>
       )}

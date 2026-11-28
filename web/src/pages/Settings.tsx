@@ -109,9 +109,7 @@ function AppearanceSection({
             previewTheme(null);
             show(`Appearance saved: theme ${theme}${isLive ? "" : " (demo)"}.`);
           } catch (error) {
-            setDraft(null);
             setSaveError(`Could not save: ${(error as Error).message}`);
-            previewTheme(null);
           } finally {
             setSaving(false);
           }

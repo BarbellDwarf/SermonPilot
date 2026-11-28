@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ sermons: vi.fn() }));
 
 vi.mock("../api/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/hooks")>();
-  return { ...actual, useLibrarySermons: () => mocks.sermons() };
+  return { ...actual, useLibrarySermons: (...args: unknown[]) => mocks.sermons(...args) };
 });
 
 vi.mock("../api/client", () => ({
@@ -246,6 +246,7 @@ describe("Library URL state", () => {
     expect((screen.getByLabelText("Search teachings") as HTMLInputElement).value).toBe("Sample 2");
     expect((screen.getByLabelText("Filter by status") as HTMLSelectElement).value).toBe("failed");
     expect((screen.getByLabelText("Sort teachings") as HTMLSelectElement).value).toBe("title");
+    expect(mocks.sermons).toHaveBeenLastCalledWith("Sample 2", "title", "failed");
   });
 
   it("writes search, lifecycle and sort back to the URL and clears them", async () => {
@@ -255,6 +256,7 @@ describe("Library URL state", () => {
     await user.type(screen.getByLabelText("Search teachings"), "Sample");
     await user.selectOptions(screen.getByLabelText("Filter by status"), "failed");
     await user.selectOptions(screen.getByLabelText("Sort teachings"), "title");
+    expect(mocks.sermons).toHaveBeenLastCalledWith("Sample", "title", "failed");
     const search = screen.getByTestId("location-search").textContent ?? "";
     expect(search).toContain("q=Sample");
     expect(search).toContain("state=failed");

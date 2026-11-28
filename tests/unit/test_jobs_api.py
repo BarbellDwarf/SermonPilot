@@ -14,7 +14,8 @@ from ui.job_queue import INTERRUPTED_BY_RESTART_MARKER
 
 _JOB_COLUMNS = (
     "id, type, title, description, status, progress, parameters, result, logs,"
-    " created_at, started_at, completed_at, can_cancel, can_retry, priority, user_id"
+    " created_at, started_at, completed_at, can_cancel, can_retry, priority, user_id,"
+    " retry_of"
 )
 
 
@@ -26,6 +27,7 @@ def _insert_job(
     created_at: str | None = None,
     result: dict[str, Any] | None = None,
     logs: list[str] | None = None,
+    retry_of: str | None = None,
 ) -> None:
     created_at = created_at or datetime.now().isoformat()
     started_at = created_at if status != "queued" else None
@@ -35,9 +37,12 @@ def _insert_job(
     if logs is None:
         logs = [f"original log {job_id}"]
     conn = sqlite3.connect(get_db_path())
+    from ui.job_queue import _ensure_job_columns
+
+    _ensure_job_columns(conn)
     conn.execute(
         f"INSERT INTO background_jobs ({_JOB_COLUMNS})"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             job_id,
             "validation",
@@ -55,6 +60,7 @@ def _insert_job(
             True,
             7,
             user_id,
+            retry_of,
         ),
     )
     conn.commit()
@@ -97,6 +103,7 @@ def test_retry_clones_terminal_job_and_preserves_original(client, scoped_setup, 
     clone = _job_row(clone_id)
     for field in ("type", "title", "description", "parameters", "priority", "user_id"):
         assert clone[field] == before[field]
+    assert clone["retry_of"] == original_id
     assert clone["status"] == "queued"
     assert clone["progress"] == 0.0
     assert clone["started_at"] is None
@@ -107,8 +114,134 @@ def test_retry_clones_terminal_job_and_preserves_original(client, scoped_setup, 
     assert logs != json.loads(before["logs"])
 
 
+def _retry_clone_ids(original_id: str) -> list[str]:
+    conn = sqlite3.connect(get_db_path())
+    rows = conn.execute(
+        "SELECT id FROM background_jobs WHERE retry_of = ? ORDER BY created_at",
+        (original_id,),
+    ).fetchall()
+    conn.close()
+    return [row[0] for row in rows]
+
+
+def test_retry_twice_returns_the_same_queued_clone(client, scoped_setup):
+    original_id = "job-retry-twice"
+    _insert_job(original_id, scoped_setup["a"]["id"], "failed")
+    original = _job_row(original_id)
+    headers = scoped_setup["a"]["headers"]
+
+    first = client.post(f"/api/jobs/{original_id}/retry", headers=headers)
+    second = client.post(f"/api/jobs/{original_id}/retry", headers=headers)
+
+    assert first.status_code == 202, first.text
+    assert second.status_code == 202, second.text
+    assert first.json()["job_id"] == second.json()["job_id"]
+    assert _retry_clone_ids(original_id) == [first.json()["job_id"]]
+    assert _job_row(original_id) == original
+
+    clone = _job_row(first.json()["job_id"])
+    assert clone["retry_of"] == original_id
+    assert clone["status"] == "queued"
+
+
+def test_concurrent_retries_create_one_clone(client, scoped_setup):
+    original_id = "job-retry-race"
+    _insert_job(original_id, scoped_setup["a"]["id"], "failed")
+    headers = scoped_setup["a"]["headers"]
+    barrier = threading.Barrier(2)
+    results: list[object] = [None, None]
+
+    def call(index: int) -> None:
+        barrier.wait()
+        results[index] = client.post(f"/api/jobs/{original_id}/retry", headers=headers)
+
+    threads = [threading.Thread(target=call, args=(i,)) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert [result.status_code for result in results] == [202, 202]
+    clone_ids = {result.json()["job_id"] for result in results}
+    assert len(clone_ids) == 1
+    assert _retry_clone_ids(original_id) == list(clone_ids)
+    assert _job_row(original_id)["status"] == "failed"
+
+
+def test_retry_after_the_clone_finishes_creates_a_new_clone(client, scoped_setup):
+    original_id = "job-retry-after-done"
+    _insert_job(original_id, scoped_setup["a"]["id"], "failed")
+    headers = scoped_setup["a"]["headers"]
+
+    first = client.post(f"/api/jobs/{original_id}/retry", headers=headers)
+    assert first.status_code == 202, first.text
+    conn = sqlite3.connect(get_db_path())
+    conn.execute(
+        "UPDATE background_jobs SET status = 'failed', completed_at = ? WHERE id = ?",
+        (datetime.now().isoformat(), first.json()["job_id"]),
+    )
+    conn.commit()
+    conn.close()
+
+    second = client.post(f"/api/jobs/{original_id}/retry", headers=headers)
+
+    assert second.status_code == 202, second.text
+    assert second.json()["job_id"] != first.json()["job_id"]
+    assert len(_retry_clone_ids(original_id)) == 2
+
+
+def test_retry_from_two_queue_instances_creates_one_clone(client, scoped_setup):
+    from ui.job_queue import JobQueue
+
+    original_id = "job-retry-two-queues"
+    _insert_job(original_id, scoped_setup["a"]["id"], "failed")
+    queues = [JobQueue(run_workers=False, worker_id=f"retry-queue-{i}") for i in range(2)]
+    barrier = threading.Barrier(2)
+    results: list[str | None] = [None, None]
+
+    def call(index: int) -> None:
+        barrier.wait()
+        results[index] = queues[index].retry_job_clone(original_id)
+
+    threads = [threading.Thread(target=call, args=(i,)) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results[0] is not None
+    assert results[0] == results[1]
+    assert _retry_clone_ids(original_id) == [results[0]]
+    assert _job_row(original_id)["status"] == "failed"
+
+
+def test_active_retry_clone_without_a_database_uses_memory(client, scoped_setup):
+    from ui.job_queue import JobQueue, JobStatus, JobType
+
+    queue = JobQueue(run_workers=False)
+    queue.db = None
+    clone_id = queue.add_job(
+        JobType.VALIDATION,
+        "Retry",
+        "Retry of job original",
+        retry_of="original",
+    )
+
+    assert queue._active_retry_clone("original") == clone_id
+
+    queue.get_job(clone_id).status = JobStatus.RUNNING
+    assert queue._active_retry_clone("original") == clone_id
+
+    queue.get_job(clone_id).status = JobStatus.PAUSED
+    assert queue._active_retry_clone("original") is None
+
+    queue.get_job(clone_id).status = JobStatus.FAILED
+    assert queue._active_retry_clone("original") is None
+
+
 def test_retry_ownership_matches_job_visibility(client, scoped_setup):
     original_id = "job-owned"
+
     _insert_job(original_id, scoped_setup["a"]["id"])
 
     foreign = client.post(f"/api/jobs/{original_id}/retry", headers=scoped_setup["b"]["headers"])

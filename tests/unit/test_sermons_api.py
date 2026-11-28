@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ from ui.job_executors import execute_auto_edit_job  # noqa: E402
 
 LIFECYCLE_KEYS = {
     "draft",
-    "review",
+    "needs_review",
     "processing",
     "ready",
     "published",
@@ -155,7 +156,7 @@ def test_counts_cover_every_lifecycle_state(client: TestClient) -> None:
     assert set(body["counts"]) == LIFECYCLE_KEYS
     assert body["counts"] == {
         "draft": 3,
-        "review": 1,
+        "needs_review": 1,
         "processing": 1,
         "ready": 1,
         "published": 1,
@@ -174,8 +175,84 @@ def test_counts_ignores_limit_and_offset(client: TestClient) -> None:
 def test_counts_follow_search_scope(client: TestClient) -> None:
     body = client.get("/api/sermons", params={"search": "Review"}).json()
     assert body["total"] == 1
-    assert body["counts"]["review"] == 1
+    assert body["counts"]["needs_review"] == 1
     assert body["counts"]["draft"] == 0
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("failed", ["s-upload-failed", "s-error"]),
+        ("processing", ["s-applied"]),
+        ("ready", ["s-rendered"]),
+        ("needs_review", ["s-review"]),
+        ("published", ["s-published"]),
+        ("draft", ["s-latest-approved", "s-unknown", "s-draft"]),
+    ],
+)
+def test_state_filter_returns_only_that_lifecycle_state(
+    client: TestClient, state: str, expected: list[str]
+) -> None:
+    body = client.get("/api/sermons", params={"state": state}).json()
+    assert [item["id"] for item in body["items"]] == expected
+    assert body["total"] == len(expected)
+
+
+def test_state_filter_applies_before_offset_and_keeps_counts_unfiltered(
+    client: TestClient,
+) -> None:
+    body = client.get("/api/sermons", params={"state": "draft", "limit": 1, "offset": 1}).json()
+    assert [item["id"] for item in body["items"]] == ["s-unknown"]
+    assert body["total"] == 3
+    assert body["counts"] == {
+        "draft": 3,
+        "needs_review": 1,
+        "processing": 1,
+        "ready": 1,
+        "published": 1,
+        "failed": 2,
+    }
+
+
+def test_state_filter_combines_with_search(client: TestClient) -> None:
+    body = client.get("/api/sermons", params={"search": "speaker", "state": "needs_review"}).json()
+    assert [item["id"] for item in body["items"]] == ["s-review"]
+    assert body["total"] == 1
+    assert sum(body["counts"].values()) == 9
+
+
+def test_state_filter_respects_title_sort(client: TestClient) -> None:
+    body = client.get("/api/sermons", params={"state": "draft", "sort": "title"}).json()
+    assert [item["title"] for item in body["items"]] == [
+        "Draft",
+        "Latest approved",
+        "Unknown",
+    ]
+    assert body["total"] == 3
+
+
+def test_state_filter_respects_duration_sort(client: TestClient, fixture_db: str) -> None:
+    conn = sqlite3.connect(fixture_db)
+    conn.executemany(
+        "UPDATE sermons SET duration = ? WHERE id = ?",
+        [(120.0, "s-draft"), (600.0, "s-unknown"), (30.0, "s-latest-approved")],
+    )
+    conn.commit()
+    conn.close()
+
+    body = client.get("/api/sermons", params={"state": "draft", "sort": "duration"}).json()
+    assert [item["id"] for item in body["items"]] == [
+        "s-unknown",
+        "s-draft",
+        "s-latest-approved",
+    ]
+    assert body["total"] == 3
+
+
+def test_state_filter_rejects_unknown_values(client: TestClient) -> None:
+    response = client.get("/api/sermons", params={"state": "review"})
+    assert response.status_code == 422
+    assert client.get("/api/sermons", params={"state": "bogus"}).status_code == 422
 
 
 def test_search_matches_every_token_in_any_order(client: TestClient) -> None:

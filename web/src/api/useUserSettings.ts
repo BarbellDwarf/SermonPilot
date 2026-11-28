@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isLive, settingsApi } from "../api/client";
 
@@ -17,7 +17,9 @@ function readStoredTheme(): ThemePreference {
 
 function storeTheme(value: ThemePreference): void {
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, value);
+    if (localStorage.getItem(THEME_STORAGE_KEY) !== value) {
+      localStorage.setItem(THEME_STORAGE_KEY, value);
+    }
   } catch {
   }
 }
@@ -43,6 +45,7 @@ export function useUserSettings<T>(
 ): [T, (v: T) => Promise<void>, boolean] {
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => ["user-setting", key] as const, [key]);
+  const saveVersion = useRef(0);
   const query = useQuery({
     queryKey,
     queryFn: async () => {
@@ -63,15 +66,21 @@ export function useUserSettings<T>(
     },
     onMutate: (next: T) => {
       void queryClient.cancelQueries({ queryKey });
+      const version = ++saveVersion.current;
       const previous = queryClient.getQueryData<T>(queryKey) ?? value;
       queryClient.setQueryData(queryKey, next);
-      return { previous };
+      return { previous, version };
     },
     onError: (_error, _next, context) => {
-      if (context) queryClient.setQueryData(queryKey, context.previous);
+      if (context && context.version === saveVersion.current) {
+        queryClient.setQueryData(queryKey, context.previous);
+      }
     },
-    onSuccess: (result) => queryClient.setQueryData(queryKey, result),
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: (result, _next, context) => {
+      if (context && context.version !== saveVersion.current) return;
+      queryClient.setQueryData(queryKey, result);
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey }),
   });
 
   const save = useCallback(
@@ -89,12 +98,30 @@ export function useThemePreference(): [
   (value: ThemePreference) => Promise<void>,
   boolean,
 ] {
+  const queryClient = useQueryClient();
   const fallback = useMemo(readStoredTheme, []);
   const [theme, save, loaded] = useUserSettings<ThemePreference>("settings.theme", fallback);
 
   useEffect(() => {
     storeTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const queryKey = ["user-setting", "settings.theme"] as const;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== THEME_STORAGE_KEY) return;
+      const next: ThemePreference =
+        event.newValue === "light" || event.newValue === "system" || event.newValue === "dark"
+          ? event.newValue
+          : "dark";
+      queryClient.setQueryData<ThemePreference>(queryKey, next);
+      // A refetch started before this cross-tab write would land the stale server
+      // value over it. Cancel without reverting the value just written.
+      void queryClient.cancelQueries({ queryKey }, { revert: false });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [queryClient]);
 
   return [theme, save, loaded];
 }

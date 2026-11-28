@@ -55,15 +55,15 @@ function SermonRow({ sermon, index }: { sermon: LibrarySermon; index: number }) 
           aria-label={`Open ${sermon.title} by ${sermon.speaker}, ${status}`}
           className="peer absolute inset-0 rounded-md"
         />
-        <div className="grid min-h-[64px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 transition-colors duration-150 group-hover:bg-selected peer-focus-visible:bg-selected lg:grid-cols-[minmax(0,1fr)_8rem_auto_44px]">
+        <div className="grid min-h-[64px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-1 transition-colors duration-150 group-hover:bg-selected peer-focus-visible:bg-selected lg:grid-cols-[minmax(0,1fr)_8rem_auto_44px] lg:py-2.5">
           <div aria-hidden="true" className="col-start-1 row-start-1 min-w-0">
             <ClampText text={sermon.title} className="text-sm font-semibold" />
           </div>
-          <div aria-hidden="true" className="col-start-1 row-start-2 mt-0.5 flex min-w-0 text-xs text-muted">
+          <div aria-hidden="true" className="col-start-1 row-start-2 flex min-w-0 text-xs text-muted">
             <span className="truncate" title={`${sermon.speaker || "Unknown speaker"} · ${formatDate(sermon.date)}`}>
               {sermon.speaker || "Unknown speaker"} · {formatDate(sermon.date)}
             </span>
-            <span className="hidden shrink-0 sm:inline lg:hidden"> · {formatDurationValue(sermon.duration)}</span>
+            <span className="shrink-0 lg:hidden"> · {formatDurationValue(sermon.duration)}</span>
             {sermon.series ? (
               <span className="hidden min-w-0 truncate md:inline lg:hidden" title={sermon.series}>
                 {" "}· {sermon.series}
@@ -74,7 +74,7 @@ function SermonRow({ sermon, index }: { sermon: LibrarySermon; index: number }) 
             <p className="font-mono text-xs text-muted">{formatDurationValue(sermon.duration)}</p>
             <ClampText text={sermon.series || "No series"} className="text-xs text-muted" />
           </div>
-          <div aria-hidden="true" className="col-start-2 row-start-2 justify-self-end lg:col-start-3 lg:row-start-1 lg:row-span-2">
+          <div aria-hidden="true" data-testid={`library-status-${sermon.id}`} className="col-start-2 row-start-2 justify-self-end lg:col-start-3 lg:row-start-1 lg:row-span-2">
             <StatusChip state={state} />
           </div>
           <div className="relative z-10 col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:row-start-1 lg:row-span-2">
@@ -120,7 +120,7 @@ export function Library() {
   const stateFilter = parseState(params.get("state"));
   const sort = parseSort(params.get("sort"));
   const { items: rows, isLoading: loading, error, retry, total, hasMore, isLoadingMore, loadMore, counts } =
-    useLibrarySermons(query, sort);
+    useLibrarySermons(query, sort, stateFilter);
   const visible =
     stateFilter === "all" ? rows : rows.filter((s) => lifecycleOfSermon(s) === stateFilter);
   const filtersActive = query.length > 0 || stateFilter !== "all" || sort !== "date";

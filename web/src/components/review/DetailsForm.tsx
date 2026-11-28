@@ -12,13 +12,15 @@ interface DetailsFormProps {
   hashtags?: string | null;
   isLive: boolean;
   readOnly?: boolean;
+  draft?: DetailsDraft | null;
+  onDraftChange?: (draft: DetailsDraft) => void;
   onSaveDetails?: (patch: DetailsPatch) => Promise<void> | void;
   onRegenerateDescription?: () => Promise<void> | void;
   onSendBack?: () => void;
   onToast: (message: string, variant?: "success" | "error" | "info") => void;
 }
 
-interface DetailsDraft {
+export interface DetailsDraft {
   title: string;
   speaker: string;
   series: string;
@@ -61,12 +63,14 @@ export function DetailsForm({
   hashtags = null,
   isLive,
   readOnly = false,
+  draft: draftProp,
+  onDraftChange,
   onSaveDetails,
   onRegenerateDescription,
   onSendBack,
   onToast,
 }: DetailsFormProps) {
-  const [form, setForm] = useState<DetailsDraft>({
+  const [localForm, setLocalForm] = useState<DetailsDraft>({
     title: sermon.title,
     speaker: sermon.speaker,
     series: sermon.series,
@@ -74,6 +78,12 @@ export function DetailsForm({
     description: description ?? "",
     hashtags: hashtags ?? "",
   });
+  const form = draftProp ?? localForm;
+  const setForm = (update: (current: DetailsDraft) => DetailsDraft) => {
+    const next = update(form);
+    if (onDraftChange) onDraftChange(next);
+    else setLocalForm(next);
+  };
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [savedForm, setSavedForm] = useState<DetailsDraft | null>(null);
   const [regenerating, setRegenerating] = useState(false);

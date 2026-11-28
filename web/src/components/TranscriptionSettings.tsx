@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isLive, type ApiConfigField } from "../api/client";
 import { fieldSource, fieldValue, useConfigSection } from "../api/useConfigSection";
 import { Advanced, EnvSourceBadge, Field, Fieldset, SaveBar, SectionCard, inputCls } from "./ui";
@@ -98,14 +98,23 @@ export function TranscriptionSettingsSection({ show }: { show: (m: string) => vo
   const [cur, setCur] = useState<TranscriptionState>(saved);
   const [openaiKey, setOpenaiKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const editedDuringSave = useRef(false);
 
   useEffect(() => {
+    if (savingRef.current) return;
+    if (editedDuringSave.current) {
+      editedDuringSave.current = false;
+      return;
+    }
     setCur(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
 
-  const set = <K extends keyof TranscriptionState>(k: K, v: TranscriptionState[K]) =>
+  const set = <K extends keyof TranscriptionState>(k: K, v: TranscriptionState[K]) => {
+    if (savingRef.current) editedDuringSave.current = true;
     setCur((c) => ({ ...c, [k]: v }));
+  };
 
   const dirty = JSON.stringify(cur) !== savedKey || openaiKey !== "";
 
@@ -118,6 +127,8 @@ export function TranscriptionSettingsSection({ show }: { show: (m: string) => vo
   const onSave = () => {
     if (saving) return;
     setSaving(true);
+    savingRef.current = true;
+    editedDuringSave.current = false;
     const values: Record<string, unknown> = {
       "transcription.backend": cur.backend,
       "transcription.compute_type": cur.computeType,
@@ -133,11 +144,14 @@ export function TranscriptionSettingsSection({ show }: { show: (m: string) => vo
     if (openaiKey.trim()) values["transcription.whisper_openai.api_key"] = openaiKey;
     void save(values)
       .then(() => {
-        setOpenaiKey("");
+        if (!editedDuringSave.current) setOpenaiKey("");
         show(isLive ? "Transcription settings saved." : "Transcription settings saved (demo).");
       })
       .catch((e) => show(`Could not save: ${(e as Error).message}`))
-      .finally(() => setSaving(false));
+      .finally(() => {
+        savingRef.current = false;
+        setSaving(false);
+      });
   };
 
   return (
@@ -246,7 +260,10 @@ export function TranscriptionSettingsSection({ show }: { show: (m: string) => vo
                   id="tr-oai-key"
                   type="password"
                   value={openaiKey}
-                  onChange={(e) => setOpenaiKey(e.target.value)}
+                  onChange={(e) => {
+                    if (savingRef.current) editedDuringSave.current = true;
+                    setOpenaiKey(e.target.value);
+                  }}
                   className={`${inputCls} font-mono`}
                   autoComplete="new-password"
                   placeholder="Leave blank to keep the current key"
