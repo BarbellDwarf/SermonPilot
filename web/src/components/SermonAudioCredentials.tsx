@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isLive } from "../api/client";
 import { fieldSource, fieldValue, useConfigSection } from "../api/useConfigSection";
 import { EnvSourceBadge, Field, Fieldset, SaveBar, SectionCard, inputCls } from "./ui";
@@ -33,8 +33,15 @@ export function SermonAudioCredentialsSection({ show }: { show: (m: string) => v
   const [broadcasterId, setBroadcasterId] = useState(savedBroadcaster);
   const [apiKey, setApiKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const editedDuringSave = useRef(false);
 
   useEffect(() => {
+    if (savingRef.current) return;
+    if (editedDuringSave.current) {
+      editedDuringSave.current = false;
+      return;
+    }
     setBroadcasterId(savedBroadcaster);
   }, [savedBroadcaster]);
 
@@ -46,15 +53,20 @@ export function SermonAudioCredentialsSection({ show }: { show: (m: string) => v
   const onSave = () => {
     if (saving) return;
     setSaving(true);
+    savingRef.current = true;
+    editedDuringSave.current = false;
     const values: Record<string, unknown> = { broadcaster_id: broadcasterId };
     if (apiKey.trim()) values["api_key"] = apiKey;
     void save(values)
       .then(() => {
-        setApiKey("");
+        if (!editedDuringSave.current) setApiKey("");
         show(isLive ? "SermonAudio credentials saved." : "SermonAudio credentials saved (demo).");
       })
       .catch((e) => show(`Could not save: ${(e as Error).message}`))
-      .finally(() => setSaving(false));
+      .finally(() => {
+        savingRef.current = false;
+        setSaving(false);
+      });
   };
 
   return (
@@ -75,7 +87,10 @@ export function SermonAudioCredentialsSection({ show }: { show: (m: string) => v
           <input
             id="sa-cred-bid"
             value={broadcasterId}
-            onChange={(e) => setBroadcasterId(e.target.value)}
+            onChange={(e) => {
+              if (savingRef.current) editedDuringSave.current = true;
+              setBroadcasterId(e.target.value);
+            }}
             className={`${inputCls} font-mono`}
             autoComplete="off"
           />
@@ -90,7 +105,10 @@ export function SermonAudioCredentialsSection({ show }: { show: (m: string) => v
             id="sa-cred-key"
             type="password"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              if (savingRef.current) editedDuringSave.current = true;
+              setApiKey(e.target.value);
+            }}
             className={`${inputCls} font-mono`}
             autoComplete="new-password"
             placeholder="Leave blank to keep the current key"
@@ -107,13 +125,7 @@ export function SermonAudioCredentialsSection({ show }: { show: (m: string) => v
       </div>
       </Fieldset>
 
-      <SaveBar
-        dirty={dirty}
-        saved={!dirty}
-        busy={saving}
-        onSave={onSave}
-        label="Save fallback credentials"
-      />
+      <SaveBar dirty={dirty} busy={saving} onSave={onSave} label="Save fallback credentials" />
     </SectionCard>
   );
 }

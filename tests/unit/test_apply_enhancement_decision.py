@@ -327,11 +327,11 @@ def test_plan_action_on_runs_without_a_retained_artifact(
     assert pipeline["enhance"] == 1
 
 
-def test_requested_enhancement_failure_fails_loud(repo, review, pipeline, tmp_path) -> None:
+def test_requested_enhancement_failure_fails_loud(
+    repo, review, pipeline, tmp_path, monkeypatch
+) -> None:
     _drop_enhanced_artifact(review)
     plan_id = _seed(repo, review)
-
-    import src.audio_processing as audio_processing
 
     class _FailingProcessor:
         enhancement_method = "deepfilternet"
@@ -345,7 +345,10 @@ def test_requested_enhancement_failure_fails_loud(repo, review, pipeline, tmp_pa
         def release_gpu(self):
             pass
 
-    audio_processing.AudioProcessor = _FailingProcessor
+    # The pipeline fixture installs a fake src.audio_processing in sys.modules;
+    # `import src.audio_processing` resolves the real submodule through the
+    # package, so patch the module the pipeline actually uses.
+    monkeypatch.setattr(sys.modules["src.audio_processing"], "AudioProcessor", _FailingProcessor)
 
     result = _apply(repo, plan_id, tmp_path, enhance_audio=True)
 
