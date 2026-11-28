@@ -402,9 +402,9 @@ export function NewSermon() {
   const dateError = touched.date && !meta.date;
   const sourceError = touched.source && !hasSource;
 
-  const pickMockFile = () => {
-    markDirty();
-    setFileName("sample-sermon-upload.mp3");
+  const pickFile = (f: File | null) => {
+    if (isLive) setFileObj(f);
+    else setFileName(f?.name ?? null);
   };
 
   const showToast = (
@@ -676,8 +676,7 @@ export function NewSermon() {
               onBlur={() => touch("source")}
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
-                if (isLive) setFileObj(f);
-                else if (f) pickMockFile();
+                pickFile(f);
               }}
             />
             <div
@@ -690,14 +689,10 @@ export function NewSermon() {
                 e.preventDefault();
                 setDragOver(false);
                 touch("source");
-                const f = e.dataTransfer.files?.[0];
-                if (isLive) {
-                  if (f) {
-                    markDirty();
-                    setFileObj(f);
-                  }
-                } else {
-                  pickMockFile();
+                const f = e.dataTransfer.files?.[0] ?? null;
+                if (f) {
+                  markDirty();
+                  pickFile(f);
                 }
               }}
               className={`flex min-h-[10rem] flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center transition-colors ${
@@ -711,7 +706,7 @@ export function NewSermon() {
               <p className="text-xs text-muted">
                 {isLive
                   ? "Streams to the server ingest area, then queues the real pipeline."
-                  : "Files stay local in this demo. Nothing is uploaded."}
+                  : "Demo only: the file name is shown in the summary and the file stays on this device. Nothing is read or uploaded."}
               </p>
               <Button
                 id="ns-choose-file"
@@ -719,8 +714,7 @@ export function NewSermon() {
                 aria-describedby={sourceError ? "ns-source-error" : undefined}
                 onClick={() => {
                   touch("source");
-                  if (isLive) fileInput.current?.click();
-                  else pickMockFile();
+                  fileInput.current?.click();
                 }}
               >
                 {(isLive ? fileObj : fileName) ? "Replace file" : "Choose file"}
@@ -1166,6 +1160,7 @@ export function NewSermon() {
             readiness={helper}
             starting={starting}
             valid={valid}
+            demo={!isLive}
           />
         </div>
       </form>

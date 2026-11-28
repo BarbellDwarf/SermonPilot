@@ -10,11 +10,23 @@ test("desktop details open first with title and speaker fields", async ({ page }
   await expect(details.getByRole("button", { name: "Save details" })).toBeVisible();
 });
 
-test("mobile details stay read-only and send-back traps focus", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "mobile only");
+test("details stay editable at the 1024 boundary", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop only");
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("/teaching/s-01");
-  const details = page.locator("details").filter({ hasText: "Details" }).first();
-  if (!(await details.evaluate((element) => element.open))) await details.locator("summary").click();
+  await expect(page.getByRole("tablist")).toBeVisible();
+  const details = page.getByRole("tabpanel", { name: "Details" });
+  await expect(details.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Save details" })).toBeVisible();
+});
+
+test("tablet and mobile details stay read-only and send-back traps focus", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "desktop", "below 1024 only");
+  await page.goto("/teaching/s-01");
+  const details = page.getByTestId("workspace-accordion-details");
+  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
+    await details.locator("summary").click();
+  }
   await expect(details.getByText("Speaker A")).toBeVisible();
   await expect(details.getByRole("textbox")).toHaveCount(0);
   const sendBack = details.getByRole("button", { name: "Send back with note" });

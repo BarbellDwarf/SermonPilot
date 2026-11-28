@@ -31,7 +31,9 @@ test("one named secondary bar stays visible while its section is dirty", async (
   }
 
   await save.click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  const saved = page.getByText("Saved.").first();
+  await expect(saved).toBeVisible();
+  await expect(saved).toBeFocused();
   await expect(page.getByTestId("settings-save-bar")).toHaveCount(0, { timeout: 5000 });
 });
 

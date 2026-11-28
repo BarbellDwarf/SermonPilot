@@ -47,6 +47,7 @@ export interface CompletedDetailsProps {
   descriptionNeedsReview?: boolean;
   hashtags?: string | null;
   isLive: boolean;
+  readOnly?: boolean;
   sermonaudioId?: string | null;
   uploadedAt?: string | null;
   bibleText?: string | null;
@@ -62,6 +63,7 @@ export function CompletedDetails({
   descriptionNeedsReview,
   hashtags,
   isLive,
+  readOnly = false,
   sermonaudioId,
   uploadedAt,
   bibleText,
@@ -82,6 +84,7 @@ export function CompletedDetails({
           descriptionNeedsReview={descriptionNeedsReview}
           hashtags={hashtags}
           isLive={isLive}
+          readOnly={readOnly}
           onSaveDetails={onSaveDetails}
           onRegenerateDescription={onRegenerateDescription}
           onToast={onToast}

@@ -260,12 +260,17 @@ async function responseError(res: Response, _method: string, _path: string): Pro
   return new ApiError(message, res.status, detail);
 }
 
-async function authed<T>(path: string, params?: Record<string, string | number>): Promise<T> {
-  const qs = params
-    ? `?${new URLSearchParams(
-        Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
-      ).toString()}`
-    : "";
+async function authed<T>(
+  path: string,
+  params?: Record<string, string | number | undefined | null>,
+): Promise<T> {
+  const entries = params
+    ? Object.entries(params).filter(([, value]) => value !== undefined && value !== null)
+    : [];
+  const qs =
+    entries.length > 0
+      ? `?${new URLSearchParams(entries.map(([key, value]) => [key, String(value)])).toString()}`
+      : "";
   const res = await authFetch(`${path}${qs}`, { headers: { Accept: "application/json" } });
   if (!res.ok) {
     throw await responseError(res, "GET", path);
@@ -341,8 +346,13 @@ export interface ApiDeleteSermonResult {
 }
 
 export const api = {
-  sermons: (params?: { search?: string; sort?: string; limit?: number; offset?: number }) =>
-    authed<ApiSermonList>("/api/sermons", params),
+  sermons: (params?: {
+    search?: string;
+    sort?: string;
+    state?: string;
+    limit?: number;
+    offset?: number;
+  }) => authed<ApiSermonList>("/api/sermons", params),
   sermon: (id: string) => authed<ApiSermonDetail>(`/api/sermons/${encodeURIComponent(id)}`),
   transcript: (id: string) => authed<ApiTranscript>(`/api/sermons/${encodeURIComponent(id)}/transcript`),
   deleteSermon: (id: string) => send<ApiDeleteSermonResult>(`/api/sermons/${encodeURIComponent(id)}`, "DELETE"),

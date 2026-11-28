@@ -28,6 +28,18 @@ describe("SaveBar", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
+  it("moves focus to the Saved status after a save", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SaveBar dirty onSave={() => {}} label="Save audio settings" />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save audio settings" }));
+    rerender(<SaveBar dirty={false} onSave={() => {}} label="Save audio settings" />);
+
+    expect(document.activeElement).toBe(screen.getByText("Saved."));
+  });
+
   it("shows Saved briefly after a dirty section becomes clean", () => {
     vi.useFakeTimers();
     const { rerender } = render(

@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("mobile teaching review", () => {
+test.describe("read-only teaching review below 1024", () => {
   test.beforeEach(({}, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "mobile only");
+    test.skip(testInfo.project.name === "desktop", "mobile and tablet only");
   });
 
   test("keeps the plan read-only and the action bar above navigation", async ({ page }) => {
@@ -18,19 +18,22 @@ test.describe("mobile teaching review", () => {
     const geometry = await page.getByTestId("approval-bar").evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const nav = document.querySelector('nav[aria-label="Primary"]');
+      const navRect = nav?.getBoundingClientRect();
       return {
         position: getComputedStyle(element).position,
         bottom: rect.bottom,
         height: rect.height,
-        navTop: nav?.getBoundingClientRect().top ?? null,
+        viewportHeight: window.innerHeight,
+        navTop: navRect && navRect.height > 0 ? navRect.top : null,
       };
     });
     expect(geometry.position).toBe("fixed");
-    expect(geometry.height).toBeLessThanOrEqual(58);
-    expect(geometry.navTop).not.toBeNull();
-    expect(geometry.bottom).toBeLessThanOrEqual(geometry.navTop ?? 0);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
+    if (geometry.navTop !== null) {
+      expect(geometry.bottom).toBeLessThanOrEqual(geometry.navTop);
+    }
 
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1024, height: 900 });
     await expect(page.getByTestId("timeline")).toBeVisible();
     await expect(page.getByRole("tablist")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });

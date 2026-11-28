@@ -37,11 +37,11 @@ export function describeDeleteOutcome(records: ApiTrashRecord[]): string {
 
 function useDesktopWorkspace(): boolean {
   const [desktop, setDesktop] = useState(() =>
-    typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches,
+    typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px)").matches,
   );
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(min-width: 768px)");
+    const query = window.matchMedia("(min-width: 1024px)");
     const update = () => setDesktop(query.matches);
     update();
     query.addEventListener("change", update);
@@ -295,13 +295,13 @@ function TeachingWorkspace({ id }: { id?: string }) {
   };
 
   const completedTabs: WorkspaceTab[] = [
-    { id: "details", label: "Details", content: <CompletedDetails sermon={sermon} description={detail?.description ?? null} descriptionNeedsReview={detail?.descriptionNeedsReview ?? false} hashtags={detail?.hashtags ?? null} isLive={isLive} sermonaudioId={detail?.sermonaudioId ?? null} uploadedAt={detail?.uploadedAt ?? null} bibleText={detail?.bibleText ?? null} scriptureReference={detail?.scriptureReference ?? null} onSaveDetails={saveDetails} onRegenerateDescription={regenerateDescription} onToast={showToast} /> },
+    { id: "details", label: "Details", content: <CompletedDetails sermon={sermon} description={detail?.description ?? null} descriptionNeedsReview={detail?.descriptionNeedsReview ?? false} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!desktop} sermonaudioId={detail?.sermonaudioId ?? null} uploadedAt={detail?.uploadedAt ?? null} bibleText={detail?.bibleText ?? null} scriptureReference={detail?.scriptureReference ?? null} onSaveDetails={saveDetails} onRegenerateDescription={regenerateDescription} onToast={showToast} /> },
     { id: "transcript", label: "Transcript", content: <TranscriptPanel sermonId={sermon.id} isLive={isLive} transcript={transcriptState} onSeek={() => undefined} /> },
     { id: "files", label: "Files", content: <FilesPanel sermonId={sermon.id} media={media} isLive={isLive} /> },
     { id: "history", label: "History", content: plan ? <HistoryPanel plan={plan} history={planHistory} noteRows={[]} statusLog={[]} /> : <p className="text-sm text-muted">No edit history recorded.</p> },
   ];
   const completedMenu = moreMenu([
-    { label: "Edit teaching", onSelect: () => setEditingOverride(true), testId: "edit-sermon" },
+    ...(desktop ? [{ label: "Edit teaching", onSelect: () => setEditingOverride(true), testId: "edit-sermon" }] : []),
     { label: "Regenerate description", onSelect: () => void regenerateDescription(), disabled: !!queuedJob },
     { label: "Push metadata", onSelect: () => void pushMetadata(), disabled: !!queuedJob },
     ...(detail?.sermonaudioId ? [{ label: "Replace recording", onSelect: dialogs.openReplace, disabled: !!queuedJob, testId: "replace-recording" }] : []),

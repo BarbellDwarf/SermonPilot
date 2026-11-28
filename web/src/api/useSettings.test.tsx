@@ -22,7 +22,7 @@ vi.mock("./client", async (importOriginal) => {
 });
 
 import { useConfigForm, useConfigSection } from "./useConfigSection";
-import { useUserSettings } from "./useUserSettings";
+import { useThemePreference, useUserSettings } from "./useUserSettings";
 
 const clients: QueryClient[] = [];
 
@@ -112,6 +112,75 @@ describe("useConfigSection", () => {
     expect(result.current.cur.gain).toBe("2");
     expect(result.current.saved.gain).toBe("1");
   });
+
+  it("keeps edits typed during a save when the server returns a normalised value", async () => {
+    api.configSection
+      .mockResolvedValueOnce({ section: "audio", fields: configFields(1) })
+      .mockResolvedValue({ section: "audio", fields: configFields(5) });
+    const request = deferred<{ section: string; fields: Record<string, ApiConfigField> }>();
+    api.configSave.mockReturnValue(request.promise);
+    const { result } = renderHook(
+      () =>
+        useConfigForm(
+          "audio",
+          { gain: "0" },
+          { gain: "gain" },
+          (values) => ({ gain: String(values.gain) }),
+        ),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.set("gain", "2"));
+
+    let save!: Promise<void>;
+    act(() => {
+      save = result.current.save((values) => ({ gain: Number(values.gain) }));
+    });
+    act(() => result.current.set("gain", "3"));
+
+    await act(async () => {
+      request.resolve({ section: "audio", fields: configFields(5) });
+      await save;
+    });
+
+    await waitFor(() => expect(result.current.saved.gain).toBe("5"));
+    expect(result.current.cur.gain).toBe("3");
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it("ignores a late failure from an earlier save", async () => {
+    api.configSection
+      .mockResolvedValueOnce({ section: "audio", fields: configFields(1) })
+      .mockResolvedValue({ section: "audio", fields: configFields(3) });
+    const first = deferred<{ section: string; fields: Record<string, ApiConfigField> }>();
+    const second = deferred<{ section: string; fields: Record<string, ApiConfigField> }>();
+    api.configSave.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useConfigSection("audio", { gain: 0 }), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    let saveOne!: Promise<void>;
+    let saveTwo!: Promise<void>;
+    act(() => {
+      saveOne = result.current.save({ gain: 2 });
+    });
+    act(() => {
+      saveTwo = result.current.save({ gain: 3 });
+    });
+
+    await act(async () => {
+      second.resolve({ section: "audio", fields: configFields(3) });
+      await saveTwo;
+    });
+    await waitFor(() => expect(result.current.fields.gain.value).toBe(3));
+
+    await act(async () => {
+      first.reject(new Error("late failure"));
+      await expect(saveOne).rejects.toThrow("late failure");
+    });
+    expect(result.current.fields.gain.value).toBe(3);
+  });
 });
 
 describe("useUserSettings", () => {
@@ -157,5 +226,57 @@ describe("useUserSettings", () => {
 
     await waitFor(() => expect(result.current[0]).toBe("dark"));
     expect(api.settingsGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a late failure drop a later success", async () => {
+    api.settingsGet
+      .mockResolvedValueOnce({ key: "settings.theme", value: "dark" })
+      .mockReturnValue(new Promise(() => {}));
+    const first = deferred<{ key: string; value: string }>();
+    const second = deferred<{ key: string; value: string }>();
+    api.settingsPut.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useUserSettings("settings.theme", "dark"), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current[2]).toBe(true));
+
+    let saveOne!: Promise<void>;
+    let saveTwo!: Promise<void>;
+    act(() => {
+      saveOne = result.current[1]("light");
+    });
+    act(() => {
+      saveTwo = result.current[1]("system");
+    });
+    await waitFor(() => expect(result.current[0]).toBe("system"));
+
+    await act(async () => {
+      second.resolve({ key: "settings.theme", value: "system" });
+      await saveTwo;
+    });
+    await act(async () => {
+      first.reject(new Error("late failure"));
+      await expect(saveOne).rejects.toThrow("late failure");
+    });
+
+    expect(result.current[0]).toBe("system");
+  });
+});
+
+describe("useThemePreference", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("follows a theme written by another tab without a save loop", async () => {
+    api.settingsGet.mockResolvedValue({ key: "settings.theme", value: "dark" });
+    window.localStorage.setItem("sp_theme", "dark");
+    const { result } = renderHook(() => useThemePreference(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current[0]).toBe("dark"));
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "sp_theme", newValue: "light" }));
+    });
+
+    await waitFor(() => expect(result.current[0]).toBe("light"));
+    expect(window.localStorage.getItem("sp_theme")).toBe("light");
   });
 });

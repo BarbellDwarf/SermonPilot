@@ -12,6 +12,7 @@ export interface RunSummaryProps {
   readiness: string;
   starting: boolean;
   valid: boolean;
+  demo?: boolean;
 }
 
 function SummaryRow({
@@ -43,7 +44,9 @@ export function RunSummary({
   readiness,
   starting,
   valid,
+  demo = false,
 }: RunSummaryProps) {
+  const mode = demo ? (dryRun ? "Dry run (demo)" : "Demo preview") : dryRun ? "Dry run" : "Live upload";
   return (
     <aside
       aria-label="Selection summary"
@@ -52,12 +55,12 @@ export function RunSummary({
       <div className="flex items-center gap-3 px-4 py-1.5 sm:px-4 sm:py-3 lg:block lg:p-4">
         <div className="hidden items-center justify-between gap-3 lg:flex">
           <h2 className="text-lg font-semibold">Run summary</h2>
-          <span className="text-xs font-semibold text-muted">{dryRun ? "Dry run" : "Live upload"}</span>
+          <span className="text-xs font-semibold text-muted">{mode}</span>
         </div>
 
-        <p className="min-w-0 flex-1 truncate text-xs text-mist sm:hidden" title={`${source} · ${title} · ${speaker} · ${date}${dryRun ? " · Dry run" : ""}`}>
+        <p className="min-w-0 flex-1 truncate text-xs text-mist sm:hidden" title={`${source} · ${title} · ${speaker} · ${date} · ${mode}`}>
           <span className="font-semibold">{title}</span> · {speaker} · {date} · {source}
-          {dryRun ? " · Dry run" : ""}
+          {" · "}{mode}
         </p>
 
         <dl className="hidden grid-cols-4 gap-x-4 sm:grid lg:grid-cols-1">
@@ -66,7 +69,7 @@ export function RunSummary({
           <SummaryRow label="Speaker" value={speaker} />
           <SummaryRow label="Date" value={date} />
           <SummaryRow label="Output" value={output} />
-          <SummaryRow label="Mode" value={dryRun ? "Dry run" : "Live upload"} />
+          <SummaryRow label="Mode" value={mode} />
           <SummaryRow label="Event type" value={eventType} />
           <SummaryRow label="Processing" value={processing} className="sm:col-span-4 lg:col-span-1" />
         </dl>

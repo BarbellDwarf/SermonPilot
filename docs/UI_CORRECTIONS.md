@@ -224,10 +224,10 @@ Clicking the whole dropzone in demo mode selects
 behavior explicit in the copy, or accept a real file and keep the mock only for
 the demo button.
 
-Documented demo-only limitation: the demo build substitutes
-`sample-sermon-upload.mp3` for any chosen or dropped file and sends nothing.
-Real file handling requires the live console. Accepting real files in demo mode
-is deferred; it does not affect the live intake path.
+Documented demo-only limitation: the demo build keeps a chosen or dropped file
+name local and never sends it. The summary shows the real name and the run
+summary labels the mode as a demo preview. Real file processing requires the
+live console. It does not affect the live intake path.
 
 ## Legacy Streamlit removal
 
@@ -332,7 +332,7 @@ rule from `web/DESIGN.md`, and a suggested fix with the test that would catch it
 - [x] UI-15 Tokenized Library search
 - [x] UI-16 Light theme surfaces separated
 - [x] UI-17 Review density reduced (Phase 3 workspace)
-- [x] UI-18 Demo dropzone behavior documented (demo-only limitation noted above)
+- [x] UI-18 Demo intake keeps the real file name local and labels the mode
 - [x] Legacy Streamlit removal complete
 - [x] Visual QA pass on 390, 768, and 1440, dark and light
 - [x] Final QA pass at the release cut

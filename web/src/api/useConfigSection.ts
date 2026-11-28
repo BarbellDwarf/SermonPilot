@@ -48,23 +48,28 @@ export function useConfigSection(
     staleTime: isLive ? 0 : Infinity,
   });
   const fields = query.data ?? fallbackFields(fallback);
+  const saveVersion = useRef(0);
 
   const saveMutation = useMutation({
     mutationFn: async (values: Record<string, unknown>) =>
       isLive ? configApi.save(section, values) : null,
     onMutate: (values) => {
       void queryClient.cancelQueries({ queryKey });
+      const version = ++saveVersion.current;
       const previous = queryClient.getQueryData<ConfigFields>(queryKey) ?? fields;
       queryClient.setQueryData(queryKey, optimisticFields(previous, values));
-      return { previous };
+      return { previous, version };
     },
     onError: (_error, _values, context) => {
-      if (context) queryClient.setQueryData(queryKey, context.previous);
+      if (context && context.version === saveVersion.current) {
+        queryClient.setQueryData(queryKey, context.previous);
+      }
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _values, context) => {
+      if (context && context.version !== saveVersion.current) return;
       if (result) queryClient.setQueryData(queryKey, result.fields);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey }),
   });
 
   const save = useCallback(
@@ -132,13 +137,20 @@ export function useConfigForm<T extends object>(
   const [cur, setCur] = useState<T>(saved);
   const saving = useRef(false);
   const saveFailed = useRef(false);
+  const editedDuringSave = useRef(false);
   const savedKey = JSON.stringify(saved);
   useEffect(() => {
-    if (!saving.current && !saveFailed.current) setCur(saved);
+    if (saving.current || saveFailed.current) return;
+    if (editedDuringSave.current) {
+      editedDuringSave.current = false;
+      return;
+    }
+    setCur(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, savedKey]);
 
   const set = useCallback(<K extends keyof T & string>(key: K, value: T[K]) => {
+    if (saving.current) editedDuringSave.current = true;
     setCur((c) => ({ ...c, [key]: value }));
   }, []);
 
@@ -146,10 +158,12 @@ export function useConfigForm<T extends object>(
     async (serialize: (cur: T) => Record<string, unknown>) => {
       saving.current = true;
       saveFailed.current = false;
+      editedDuringSave.current = false;
       try {
         await apiSave(serialize(cur));
       } catch (error) {
         saveFailed.current = true;
+        editedDuringSave.current = false;
         throw error;
       } finally {
         saving.current = false;

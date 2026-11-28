@@ -174,7 +174,7 @@ Hover and focus pause the timer. Destructive actions offer Undo in the toast.
 | `>= 1024` | Left rail, sticky detail aside | Review grid `minmax(0,1fr) 20rem`; Library gains the series column |
 
 The nav switches exactly once, at `md` (768px). The teaching workspace switches to two columns
-at `lg` (1024px); tabs become accordion rows below `md`. Interactive controls use
+and editable review at `lg` (1024px); tabs become accordion rows below `lg`. Interactive controls use
 `touch-action: manipulation`, and hover styles are gated behind `@media (hover: hover) and
 (pointer: fine)` by Tailwind's `hoverOnlyWhenSupported`. Sheets are capped at `90dvh` with
 `overscroll-behavior: contain`. No page may introduce horizontal overflow at 320, 390, 768,

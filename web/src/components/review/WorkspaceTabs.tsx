@@ -19,7 +19,7 @@ export function WorkspaceTabs({
 }) {
   const [desktop, setDesktop] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(min-width: 768px)").matches
+      ? window.matchMedia("(min-width: 1024px)").matches
       : false,
   );
   const panelRefs = useRef<Record<string, HTMLDetailsElement | null>>({});
@@ -27,7 +27,7 @@ export function WorkspaceTabs({
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(min-width: 768px)");
+    const query = window.matchMedia("(min-width: 1024px)");
     const update = () => setDesktop(query.matches);
     update();
     query.addEventListener("change", update);
