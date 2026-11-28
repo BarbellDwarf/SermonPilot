@@ -17,20 +17,30 @@ test.describe("read-only teaching review below 1024", () => {
 
     const geometry = await page.getByTestId("approval-bar").evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      const nav = document.querySelector('nav[aria-label="Primary"]');
-      const navRect = nav?.getBoundingClientRect();
+      const visible = (candidate: Element) => {
+        const style = getComputedStyle(candidate);
+        const bounds = candidate.getBoundingClientRect();
+        return style.display !== "none" && style.visibility !== "hidden" && bounds.height > 0;
+      };
+      const primaryNav = [...document.querySelectorAll('nav[aria-label="Primary"]')].find(visible);
+      const navRect = primaryNav?.getBoundingClientRect();
       return {
+        width: window.innerWidth,
         position: getComputedStyle(element).position,
         bottom: rect.bottom,
         height: rect.height,
         viewportHeight: window.innerHeight,
-        navTop: navRect && navRect.height > 0 ? navRect.top : null,
+        primaryNav: navRect ? { top: navRect.top, height: navRect.height } : null,
       };
     });
     expect(geometry.position).toBe("fixed");
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
-    if (geometry.navTop !== null) {
-      expect(geometry.bottom).toBeLessThanOrEqual(geometry.navTop);
+    if (geometry.width < 768) {
+      expect(geometry.primaryNav).not.toBeNull();
+      expect(geometry.primaryNav?.height ?? 0).toBeGreaterThan(0);
+      expect(geometry.bottom).toBeLessThanOrEqual(geometry.primaryNav?.top ?? 0);
+    } else {
+      expect(geometry.primaryNav).toBeNull();
     }
 
     await page.setViewportSize({ width: 1024, height: 900 });

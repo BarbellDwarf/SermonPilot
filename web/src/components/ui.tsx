@@ -613,14 +613,20 @@ export function SaveBar({
   const saveRequested = useRef(false);
   const statusRef = useRef<HTMLSpanElement>(null);
   const [saved, setSaved] = useState(false);
+  const [lingering, setLingering] = useState(false);
 
   useEffect(() => {
     let timeout: number | undefined;
     if (previousDirty.current && !dirty) {
       setSaved(true);
-      timeout = window.setTimeout(() => setSaved(false), 3000);
+      setLingering(false);
+      timeout = window.setTimeout(() => {
+        setSaved(false);
+        setLingering(true);
+      }, 3000);
     } else if (dirty) {
       setSaved(false);
+      setLingering(false);
       saveRequested.current = false;
     }
     previousDirty.current = dirty;
@@ -635,12 +641,17 @@ export function SaveBar({
     statusRef.current?.focus();
   }, [dirty, saved]);
 
-  if ((!dirty && !saved) || (registry?.activeSave && registry.activeSave !== id)) return null;
+  const visible = dirty || saved;
+  if ((!visible && !lingering) || (registry?.activeSave && registry.activeSave !== id)) return null;
 
   return (
     <div
-      data-testid="settings-save-bar"
-      className="sticky bottom-[calc(var(--chrome-bottom)+0.5rem)] z-10 -mx-4 -mb-4 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 shadow-sticky backdrop-blur md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+      data-testid={visible ? "settings-save-bar" : undefined}
+      className={
+        visible
+          ? "sticky bottom-[calc(var(--chrome-bottom)+0.5rem)] z-10 -mx-4 -mb-4 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 shadow-sticky backdrop-blur md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+          : "sr-only"
+      }
     >
       {dirty ? (
         <Button

@@ -2,7 +2,7 @@ import type { SermonMediaData } from "../api/hooks";
 import type { LibrarySermon } from "../mock/data";
 import { MediaPlayer } from "./MediaPlayer";
 import { Button } from "./ui";
-import { DetailsForm } from "./review/DetailsForm";
+import { DetailsForm, type DetailsDraft } from "./review/DetailsForm";
 import { PublicationRows } from "./review/WorkspacePanels";
 import { preferredKind } from "./review/media";
 import type { DetailsPatch } from "./review/types";
@@ -48,6 +48,8 @@ export interface CompletedDetailsProps {
   hashtags?: string | null;
   isLive: boolean;
   readOnly?: boolean;
+  draft?: DetailsDraft | null;
+  onDraftChange?: (draft: DetailsDraft) => void;
   sermonaudioId?: string | null;
   uploadedAt?: string | null;
   bibleText?: string | null;
@@ -64,6 +66,8 @@ export function CompletedDetails({
   hashtags,
   isLive,
   readOnly = false,
+  draft,
+  onDraftChange,
   sermonaudioId,
   uploadedAt,
   bibleText,
@@ -85,6 +89,8 @@ export function CompletedDetails({
           hashtags={hashtags}
           isLive={isLive}
           readOnly={readOnly}
+          draft={draft}
+          onDraftChange={onDraftChange}
           onSaveDetails={onSaveDetails}
           onRegenerateDescription={onRegenerateDescription}
           onToast={onToast}

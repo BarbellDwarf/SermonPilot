@@ -40,17 +40,22 @@ describe("SaveBar", () => {
     expect(document.activeElement).toBe(screen.getByText("Saved."));
   });
 
-  it("shows Saved briefly after a dirty section becomes clean", () => {
+  it("keeps focus on the Saved status after the visible bar clears", () => {
     vi.useFakeTimers();
     const { rerender } = render(
       <SaveBar dirty onSave={() => {}} label="Save audio settings" />,
     );
 
+    act(() => {
+      screen.getByRole("button", { name: "Save audio settings" }).click();
+    });
     rerender(<SaveBar dirty={false} onSave={() => {}} label="Save audio settings" />);
-    expect(screen.getByText("Saved.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save audio settings" })).toBeNull();
+    const status = screen.getByText("Saved.");
+    expect(document.activeElement).toBe(status);
 
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.queryByTestId("settings-save-bar")).toBeNull();
+    expect(screen.getByText("Saved.")).toBe(status);
+    expect(document.activeElement).toBe(status);
   });
 });

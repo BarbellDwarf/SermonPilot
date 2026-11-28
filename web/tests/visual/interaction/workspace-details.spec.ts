@@ -20,6 +20,26 @@ test("details stay editable at the 1024 boundary", async ({ page }, testInfo) =>
   await expect(details.getByRole("button", { name: "Save details" })).toBeVisible();
 });
 
+test("keeps an unsaved details draft across the 1440 to 768 read-only switch", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop only");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/teaching/s-01");
+  const details = page.getByRole("tabpanel", { name: "Details" });
+  await details.getByRole("textbox", { name: "Title", exact: true }).fill("Unsaved draft title");
+  await details.getByRole("textbox", { name: "Speaker", exact: true }).fill("Unsaved draft speaker");
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const accordion = page.getByTestId("workspace-accordion-details");
+  await expect(accordion).toBeVisible();
+  await expect(page.getByTestId("detail-title")).toContainText("Unsaved draft title");
+  await expect(page.getByTestId("detail-speaker")).toContainText("Unsaved draft speaker");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const editable = page.getByRole("tabpanel", { name: "Details" });
+  await expect(editable.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Unsaved draft title");
+  await expect(editable.getByRole("textbox", { name: "Speaker", exact: true })).toHaveValue("Unsaved draft speaker");
+});
+
 test("tablet and mobile details stay read-only and send-back traps focus", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "below 1024 only");
   await page.goto("/teaching/s-01");

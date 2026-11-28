@@ -3,7 +3,7 @@ import type { SermonMediaData } from "../api/hooks";
 import type { EditPlan, LibrarySermon } from "../mock/data";
 import { ConfirmDialog } from "./ui";
 import { CutEditorSession } from "./review/CutEditorSession";
-import { DetailsForm } from "./review/DetailsForm";
+import { DetailsForm, type DetailsDraft } from "./review/DetailsForm";
 import { ReviewPlayerBody } from "./review/ReviewPlayer";
 import { FilesPanel, HistoryPanel, TranscriptPanel } from "./review/WorkspacePanels";
 import type { CutEditor } from "./review/useCutEditor";
@@ -25,6 +25,8 @@ export interface SermonReviewProps {
   media: SermonMediaData;
   isLive: boolean;
   readOnly?: boolean;
+  detailsDraft?: DetailsDraft | null;
+  onDetailsDraftChange?: (draft: DetailsDraft) => void;
   statusChip?: ReactNode;
   transcript?: TranscriptState;
   onSaveDetails?: (patch: DetailsPatch) => Promise<void> | void;
@@ -69,6 +71,8 @@ function SermonReviewSession({
   media,
   isLive,
   readOnly = false,
+  detailsDraft,
+  onDetailsDraftChange,
   statusChip,
   transcript,
   onSaveDetails,
@@ -118,13 +122,15 @@ function SermonReviewSession({
           ),
           details: (
             <DetailsForm
-              key={`${sermon.id}:${readOnly}`}
+              key={sermon.id}
               sermon={sermon}
               description={description}
               descriptionNeedsReview={descriptionNeedsReview}
               hashtags={hashtags}
               isLive={isLive}
               readOnly={readOnly}
+              draft={detailsDraft}
+              onDraftChange={onDetailsDraftChange}
               onSaveDetails={onSaveDetails}
               onRegenerateDescription={onRegenerateDescription}
               onSendBack={onSendBack}

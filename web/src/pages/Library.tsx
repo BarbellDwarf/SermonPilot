@@ -74,7 +74,7 @@ function SermonRow({ sermon, index }: { sermon: LibrarySermon; index: number }) 
             <p className="font-mono text-xs text-muted">{formatDurationValue(sermon.duration)}</p>
             <ClampText text={sermon.series || "No series"} className="text-xs text-muted" />
           </div>
-          <div aria-hidden="true" className="col-start-2 row-start-2 justify-self-end lg:col-start-3 lg:row-start-1 lg:row-span-2">
+          <div aria-hidden="true" data-testid={`library-status-${sermon.id}`} className="col-start-2 row-start-2 justify-self-end lg:col-start-3 lg:row-start-1 lg:row-span-2">
             <StatusChip state={state} />
           </div>
           <div className="relative z-10 col-start-2 row-start-1 justify-self-end lg:col-start-4 lg:row-start-1 lg:row-span-2">

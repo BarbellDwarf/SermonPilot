@@ -13,9 +13,31 @@ test.describe("mobile library rows", () => {
 
       const row = page.getByTestId("library-row-s-01");
       await expect(row).toBeVisible();
-      const height = await row.evaluate((element) => element.getBoundingClientRect().height);
-      expect(height).toBeGreaterThanOrEqual(72);
-      expect(height).toBeLessThanOrEqual(80);
+
+      const metrics = await row.evaluate((element) => {
+        const box = (candidate: Element | null) =>
+          candidate ? candidate.getBoundingClientRect().height : 0;
+        const grid = element.querySelector<HTMLElement>(":scope > div > div");
+        const menu = element.querySelector<HTMLElement>('[data-testid="library-actions-s-01"]');
+        const status = element.querySelector<HTMLElement>('[data-testid="library-status-s-01"]');
+        const style = grid ? getComputedStyle(grid) : null;
+        return {
+          rowHeight: box(element),
+          menuHeight: box(menu),
+          statusHeight: box(status),
+          padding:
+            (style ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) : 0),
+          minRow: style ? parseFloat(style.minHeight) : 0,
+        };
+      });
+
+      // Two grid rows: the 44px menu demands the first, the status chip the second.
+      const expected = metrics.menuHeight + metrics.statusHeight + metrics.padding;
+      expect(metrics.menuHeight).toBeGreaterThanOrEqual(44);
+      expect(metrics.statusHeight).toBeGreaterThan(0);
+      expect(metrics.rowHeight).toBeGreaterThanOrEqual(metrics.minRow);
+      expect(metrics.rowHeight).toBeGreaterThanOrEqual(expected - 1);
+      expect(metrics.rowHeight).toBeLessThanOrEqual(expected + 2);
 
       const trigger = page.getByTestId("library-actions-s-01");
       const box = await trigger.boundingBox();

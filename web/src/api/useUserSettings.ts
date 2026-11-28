@@ -107,13 +107,17 @@ export function useThemePreference(): [
   }, [theme]);
 
   useEffect(() => {
+    const queryKey = ["user-setting", "settings.theme"] as const;
     const onStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY) return;
       const next: ThemePreference =
         event.newValue === "light" || event.newValue === "system" || event.newValue === "dark"
           ? event.newValue
           : "dark";
-      queryClient.setQueryData<ThemePreference>(["user-setting", "settings.theme"], next);
+      queryClient.setQueryData<ThemePreference>(queryKey, next);
+      // A refetch started before this cross-tab write would land the stale server
+      // value over it. Cancel without reverting the value just written.
+      void queryClient.cancelQueries({ queryKey }, { revert: false });
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
