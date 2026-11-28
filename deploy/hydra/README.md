@@ -18,14 +18,14 @@ No secrets or host addresses belong in the committed files.
 |---|---|
 | Host | `hydra` (`ssh hydra`) |
 | Container | `sermonpilot` |
-| Image | `sermonpilot:v1.9.4-console-cuda` (image id `5ef8ceb47d6a`, 12.3 GB) |
+| Image | `sermonpilot:v1.9.4-console-cuda` (image id `4289db8d1bef`, 12.3 GB) |
 | Image source | built on hydra from `/root/SermonPilot-build` with `--build-arg GPU_BACKEND=cuda` |
-| Started | 2026-11-28T18:27:32Z |
+| Started | 2026-11-28T22:15:10Z |
 | Port | `0.0.0.0:8504 -> 8504/tcp` |
 | GPU | `--gpus all`, RTX 3070 visible to torch |
 | Health | `{"ok":true,"version":"1.9.4","db_path_ok":true}` |
-| SPA | `200`, `<title>SermonPilot Console</title>`, entry asset `assets/index-D_zWFam5.js` |
-| Rollback container | `sermonpilot-pre-console` (image `sermonpilot:v1.9.4-cuda`), exited 143, kept |
+| SPA | `200`, `<title>SermonPilot Console</title>`, entry asset `assets/index-uRJZjGvQ.js` |
+| Rollback | `sermonpilot:rollback-pre-backlog` (old id `5ef8ceb47d6a`); old `sermonpilot-pre-console` remains stopped |
 | Compose | not compose-managed; the live container was created with `docker run` |
 
 The running container has no healthcheck configured and uses the same seven
