@@ -65,6 +65,21 @@ def _isolate_dotenv(monkeypatch):
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *args, **kwargs: None)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_config_env(monkeypatch):
+    """Keep host config env vars out of the hermetic fast suite.
+
+    ``resolve_config`` copies a mapped env value into the settings database for
+    a path the database does not hold, so a developer's OLLAMA_MODEL (or API
+    key) would otherwise mutate stored config mid-test. Tests that need one set
+    it with monkeypatch, which runs after this fixture.
+    """
+    from src.core.config import ENV_CONFIG_MAP
+
+    for var in ENV_CONFIG_MAP:
+        monkeypatch.delenv(var, raising=False)
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--run-heavy",

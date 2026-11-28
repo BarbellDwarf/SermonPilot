@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -33,10 +33,19 @@ _SORT_KEYS = {"date", "title", "duration"}
 
 _FACET_LIMIT = 200
 
-_LIFECYCLE_STATES = ("draft", "review", "processing", "ready", "published", "failed")
+LifecycleState = Literal["draft", "needs_review", "processing", "ready", "published", "failed"]
+
+_LIFECYCLE_STATES: tuple[LifecycleState, ...] = (
+    "draft",
+    "needs_review",
+    "processing",
+    "ready",
+    "published",
+    "failed",
+)
 
 
-def _lifecycle_state(row: dict) -> str:
+def _lifecycle_state(row: dict) -> LifecycleState:
     status = str(row.get("status") or "").strip().lower()
     edit_status = str(row.get("edit_status") or "").strip().lower()
     upload_status = str(row.get("upload_status") or "").strip().lower()
@@ -48,7 +57,7 @@ def _lifecycle_state(row: dict) -> str:
     if edit_status == "rendered":
         return "ready"
     if plan_status == "pending_review" or edit_status == "pending_review":
-        return "review"
+        return "needs_review"
     if edit_status == "uploaded" or status == "processed":
         return "published"
     return "draft"
@@ -209,7 +218,23 @@ def list_sermons(
     sort: str = Query(default="date"),
     limit: int | None = Query(default=None, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
+    state: LifecycleState | None = Query(
+        default=None,
+        description=(
+            "Filter by derived lifecycle state. The state is derived from "
+            "status, edit_status, upload_status and the latest plan status, "
+            "matching the console. Applied before sorting and paging. An "
+            "unknown value is rejected with 422."
+        ),
+    ),
 ) -> SermonListOut:
+    """List sermons, optionally filtered by derived lifecycle state.
+
+    ``counts`` always covers the search-scoped rows before the ``state``
+    filter, so the console can show how many sermons sit in each state while
+    ``total``/paging reflect the filtered set. The six counts sum to the
+    search-scoped total, which equals ``total`` when no ``state`` is given.
+    """
     repo = get_repository()
     rows = scope_rows(repo.get_all_sermons(), request_user(request), "sermons")
     needle = search.strip().lower()
@@ -227,6 +252,9 @@ def list_sermons(
                 for token in tokens
             )
         ]
+    counts = _lifecycle_counts(rows)
+    if state is not None:
+        rows = [row for row in rows if _lifecycle_state(row) == state]
     key = sort if sort in _SORT_KEYS else "date"
     if key == "title":
         rows.sort(key=lambda row: str(row.get("title") or "").lower())
@@ -235,7 +263,6 @@ def list_sermons(
     else:
         rows.sort(key=lambda row: str(row.get("recorded_date") or ""), reverse=True)
     total = len(rows)
-    counts = _lifecycle_counts(rows)
     if limit is not None:
         rows = rows[offset : offset + limit]
     elif offset:

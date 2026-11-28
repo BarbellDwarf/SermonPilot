@@ -10,7 +10,7 @@ import json
 import sqlite3
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -67,6 +67,11 @@ def _connect(db_path: Path | str) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path), timeout=30.0)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _utcnow() -> datetime:
+    """The queue stores naive UTC, so leases in these tests must too."""
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _init_schema(db_path: Path | str) -> None:
@@ -155,7 +160,7 @@ def test_reconciliation_leaves_a_live_job_alone_and_reaps_an_orphan(db_path: Pat
     _insert_job(db_path, "j-live", owner="live-worker")
     _insert_job(db_path, "j-dead", owner="dead-worker")
     _insert_job(db_path, "j-unowned", owner=None)
-    _insert_lease(db_path, "live-worker", datetime.now())
+    _insert_lease(db_path, "live-worker", _utcnow())
 
     reconciled = reconcile_interrupted_jobs(db_path=str(db_path))
 
@@ -168,7 +173,7 @@ def test_reconciliation_leaves_a_live_job_alone_and_reaps_an_orphan(db_path: Pat
 def test_reconciliation_never_reaps_an_unstarted_queued_job(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-queued", status="queued", owner=None)
-    _insert_lease(db_path, "old-worker", datetime.now() - timedelta(minutes=10))
+    _insert_lease(db_path, "old-worker", _utcnow() - timedelta(minutes=10))
 
     reconciled = reconcile_interrupted_jobs(db_path=str(db_path))
 
@@ -192,7 +197,7 @@ def test_reconciliation_never_reaps_an_unstarted_queued_job(db_path: Path) -> No
 def test_reconciliation_reaps_a_stale_lease_holder(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-stale", owner="stale-worker")
-    _insert_lease(db_path, "stale-worker", datetime.now() - timedelta(minutes=10))
+    _insert_lease(db_path, "stale-worker", _utcnow() - timedelta(minutes=10))
 
     reconciled = reconcile_interrupted_jobs(db_path=str(db_path))
 
@@ -203,7 +208,7 @@ def test_reconciliation_reaps_a_stale_lease_holder(db_path: Path) -> None:
 def test_reconciliation_leaves_a_running_job_with_a_fresh_lease(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-live", owner="live-worker")
-    _insert_lease(db_path, "live-worker", datetime.now())
+    _insert_lease(db_path, "live-worker", _utcnow())
 
     reconciled = reconcile_interrupted_jobs(db_path=str(db_path))
 
@@ -214,7 +219,7 @@ def test_reconciliation_leaves_a_running_job_with_a_fresh_lease(db_path: Path) -
 def test_a_fresh_lease_from_a_previous_boot_is_not_live(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-reboot", owner="old-worker")
-    _insert_lease(db_path, "old-worker", datetime.now())
+    _insert_lease(db_path, "old-worker", _utcnow())
     conn = _connect(db_path)
     try:
         conn.execute(
@@ -233,7 +238,7 @@ def test_a_fresh_lease_from_a_previous_boot_is_not_live(db_path: Path) -> None:
 def test_a_fresh_lease_with_a_dead_pid_is_not_live(db_path: Path) -> None:
     _init_schema(db_path)
     _insert_job(db_path, "j-killed", owner="killed-worker")
-    _insert_lease(db_path, "killed-worker", datetime.now())
+    _insert_lease(db_path, "killed-worker", _utcnow())
     conn = _connect(db_path)
     try:
         conn.execute(f"UPDATE {_JOB_LEASE_TABLE} SET pid = 999999 WHERE id = 1")
@@ -249,7 +254,7 @@ def test_a_fresh_lease_with_a_dead_pid_is_not_live(db_path: Path) -> None:
 
 def test_a_restarted_worker_takes_over_a_dead_pid_lease_immediately(db_path: Path) -> None:
     _init_schema(db_path)
-    _insert_lease(db_path, "killed-worker", datetime.now())
+    _insert_lease(db_path, "killed-worker", _utcnow())
     conn = _connect(db_path)
     try:
         conn.execute(f"UPDATE {_JOB_LEASE_TABLE} SET pid = 999999 WHERE id = 1")

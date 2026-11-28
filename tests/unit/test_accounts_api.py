@@ -268,7 +268,7 @@ def test_new_user_starts_empty_and_logout_invalidates_session(client, scoped_set
         "total": 0,
         "counts": {
             "draft": 0,
-            "review": 0,
+            "needs_review": 0,
             "processing": 0,
             "ready": 0,
             "published": 0,
