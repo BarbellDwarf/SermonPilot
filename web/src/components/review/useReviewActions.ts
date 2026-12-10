@@ -48,12 +48,12 @@ export function useReviewActions({
     void queryClient.invalidateQueries({ queryKey: ["sermons"] });
   };
 
-  const approve = (editor: CutEditor, renderOnly: boolean) => {
+  const approve = (editor: CutEditor, renderOnly: boolean, generateMetadata = !renderOnly) => {
     if (editor.errors.length > 0 || applyInFlight.current) return;
     applyInFlight.current = true;
     if (isLive) {
       setApplying(true);
-      void writeApi.applyPlan(sermon.id, editor.applyRequest(renderOnly, !renderOnly))
+      void writeApi.applyPlan(sermon.id, editor.applyRequest(renderOnly, generateMetadata))
         .then((result) => {
           applyInFlight.current = false;
           setApplying(false);
@@ -73,7 +73,7 @@ export function useReviewActions({
     window.setTimeout(() => {
       applyInFlight.current = false;
       setApplying(false);
-      const request = editor.applyRequest(renderOnly, !renderOnly);
+      const request = editor.applyRequest(renderOnly, generateMetadata);
       const jobId = nextMockJob();
       setStatusLog((history) => [...history, `revision ${plan.revision} superseded`]);
       setPlan((current) => ({
