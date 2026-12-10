@@ -67,6 +67,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
   const [copied, setCopied] = useState(false);
   const [editingOverride, setEditingOverride] = useState(false);
   const [detailsDraft, setDetailsDraft] = useState<DetailsDraft | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab["id"]>("details");
 
   const { data: detail, isLoading, error, retry } = useSermonDetail(id);
@@ -88,7 +89,10 @@ function TeachingWorkspace({ id }: { id?: string }) {
   const lifecycleSermon = sermon ? { ...sermon, plan_status: plan?.status ?? sermon.plan_status } : undefined;
   const state: LifecycleState = !lifecycleSermon ? "draft" : sermon?.status === "processed" || sermon?.edit_status === "uploaded" ? "published" : lifecycleOfSermon(lifecycleSermon);
   const hasRender = !!media.byKind.processed?.available;
-  const primary = workspacePrimary({ state, hasPlan: !!plan, hasRender });
+  const primary: WorkspacePrimary =
+    state === "published" && editingOverride
+      ? { kind: "approve", label: "Finalize & upload" }
+      : workspacePrimary({ state, hasPlan: !!plan, hasRender });
   const activeJob = jobs.data?.active.find((job) => job.parameters?.sermon_id === sermon?.id);
   const jobHref = activeJob ? `/activity/${activeJob.id}` : "/activity";
   const showCompleted = state === "published" && !editingOverride;
@@ -262,9 +266,33 @@ function TeachingWorkspace({ id }: { id?: string }) {
       { id: "files", label: "Files", content: view.files },
       { id: "history", label: "History", content: view.history },
     ];
-    const runPrimary = () => {
-      if (primary.kind === "approve") view.actions.approve(view.editor, false);
-      else if (primary.kind === "publish" || primary.kind === "publish-draft") publish();
+    const runPrimary = async () => {
+      if (primary.kind === "approve") {
+        if (state === "published") {
+          setFinalizing(true);
+          try {
+            if (detailsDraft) {
+              await saveDetails({
+                title: detailsDraft.title,
+                speaker: detailsDraft.speaker,
+                series_title: detailsDraft.series,
+                recorded_date: detailsDraft.date,
+                description: detailsDraft.description,
+                hashtags: detailsDraft.hashtags,
+              });
+            }
+            view.actions.approve(view.editor, false, false);
+          } catch {
+            return;
+          } finally {
+            setFinalizing(false);
+          }
+          return;
+        }
+        view.actions.approve(view.editor, false);
+        return;
+      }
+      if (primary.kind === "publish" || primary.kind === "publish-draft") publish();
       else if (primary.kind === "detect") detectPlan();
     };
     const menu = moreMenu([
@@ -295,7 +323,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
           onSendBack: dialogs.openNotes,
           menu,
           disabled: primary.kind === "approve" && view.editor.errors.length > 0,
-          busy: view.actions.applying || queueing,
+          busy: view.actions.applying || queueing || finalizing,
         })}
       </div>
     );
