@@ -384,14 +384,19 @@ function TeachingWorkspace({ id }: { id?: string }) {
         </SermonReview>
       ) : (
         shell({
-          body: <EmptyState title="No edit plan yet" body="Detect the opening and closing cuts, then review and approve them before the recording is re-rendered." />,
+          body: (
+      <div className="flex flex-col gap-4">
+        <SermonCompleted sermon={sermon} media={media} isLive={isLive} />
+        <EmptyState title="No edit plan yet" body="Detect the opening and closing cuts, then review and approve them before the recording is re-rendered." />
+      </div>
+    ),
           tabs: <WorkspaceTabs tabs={[
             { id: "details", label: "Details", content: <DetailsForm sermon={sermon} description={detail?.description ?? null} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!desktop} draft={detailsDraft} onDraftChange={setDetailsDraft} onSaveDetails={saveDetails} onToast={showToast} /> },
             { id: "transcript", label: "Transcript", content: <TranscriptPanel sermonId={sermon.id} isLive={isLive} transcript={transcriptState} onSeek={() => undefined} /> },
             { id: "files", label: "Files", content: <FilesPanel sermonId={sermon.id} media={media} isLive={isLive} /> },
             { id: "history", label: "History", content: <p className="text-sm text-muted">No edit history recorded.</p> },
           ]} active={activeTab} onChange={setActiveTab} />,
-          actionPrimary: primary,
+          actionPrimary: { kind: "detect", label: "Run cut detection" },
           onPrimary: detectPlan,
           menu: moreMenu([
             { label: "History", onSelect: () => setActiveTab("history") },
