@@ -7,7 +7,7 @@ import { workspacePrimary, type WorkspacePrimary } from "../components/sermonAct
 import { ConfirmDialog, EmptyState, PageHeader, SkeletonList, buttonClass, type MenuItem } from "../components/ui";
 import { useToast, dismissToast } from "../components/toast";
 import { QueryError, lifecycleOfSermon, useJobsData, useSermonDetail, useSermonMedia, useSermonPlan, useSermonTranscript } from "../api/hooks";
-import { api, isLive, type ApiTrashRecord } from "../api/client";
+import { api, isLive, writeApi, type ApiTrashRecord } from "../api/client";
 import { fieldValue, useConfigSection } from "../api/useConfigSection";
 import { formatDuration, formatDurationValue } from "../utils/format";
 import { LIFECYCLE_META, type LifecycleState } from "../utils/lifecycle";
@@ -68,6 +68,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
   const [editingOverride, setEditingOverride] = useState(false);
   const [detailsDraft, setDetailsDraft] = useState<DetailsDraft | null>(null);
   const [finalizing, setFinalizing] = useState(false);
+  const [manualPlanning, setManualPlanning] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab["id"]>("details");
 
   const { data: detail, isLoading, error, retry } = useSermonDetail(id);
@@ -387,7 +388,51 @@ function TeachingWorkspace({ id }: { id?: string }) {
           body: (
       <div className="flex flex-col gap-4">
         <SermonCompleted sermon={sermon} media={media} isLive={isLive} />
-        <EmptyState title="No edit plan yet" body="Detect the opening and closing cuts, then review and approve them before the recording is re-rendered." />
+        <EmptyState
+      title="No edit plan yet"
+      body="Detect the opening and closing cuts, or start a manual plan and adjust the trims yourself."
+      action={
+        <button
+          type="button"
+          className={buttonClass("secondary")}
+          disabled={manualPlanning}
+          onClick={async () => {
+            if (!id) return;
+            if (!isLive) {
+              showToast("Manual editing is available in the live console.");
+              return;
+            }
+            const seconds = detail?.durationSeconds;
+            if (!seconds) {
+              showToast("The recording duration is not available yet.", "error");
+              return;
+            }
+            setManualPlanning(true);
+            try {
+              await writeApi.applyPlan(id, {
+                start: 0,
+                end: seconds,
+                audio_offset: 0,
+                render_only: true,
+                re_detect: false,
+                enhance_audio: false,
+                generate_metadata: false,
+                remove_segments: [],
+              });
+              void queryClient.invalidateQueries({ queryKey: ["sermon-plan", id] });
+              void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+              showToast("Manual edit ready. Adjust the trims, then finalize.");
+            } catch (error) {
+              showToast(`Could not start a manual edit: ${(error as Error).message}`, "error");
+            } finally {
+              setManualPlanning(false);
+            }
+          }}
+        >
+          {manualPlanning ? "Preparing manual edit…" : "Manual edit"}
+        </button>
+      }
+    />
       </div>
     ),
           tabs: <WorkspaceTabs tabs={[
@@ -403,7 +448,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
             ...(desktop ? [{ label: "Replace recording", onSelect: dialogs.openReplace, testId: "replace-recording" }] : []),
             { label: "Delete", onSelect: () => setConfirmDelete(true), danger: true, testId: "delete-sermon" },
           ]),
-          busy: queueing || detectingPlan,
+          busy: queueing || detectingPlan || manualPlanning,
         })
       )}
       {dialogs.dialogs}
