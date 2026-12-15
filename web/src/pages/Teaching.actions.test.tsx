@@ -158,8 +158,9 @@ beforeEach(() => {
 });
 
 describe("Teaching lifecycle actions", () => {
-  it("keeps published records primary-free while preserving edit and render actions", async () => {
+  it("offers Finalize & upload when editing a published record", async () => {
     const user = userEvent.setup();
+    vi.mocked(api.updateSermon).mockResolvedValue({} as never);
     setSermon("processed", true);
     renderDetail();
 
@@ -169,12 +170,29 @@ describe("Teaching lifecycle actions", () => {
     await user.click(screen.getByTestId("edit-sermon"));
 
     expect(screen.getByTestId("sermon-review")).toBeTruthy();
-    expect(pagePrimary()).toBeNull();
+    expect(pagePrimary()).toHaveTextContent("Finalize & upload");
+    const title = screen.getByLabelText("Title");
+    await user.clear(title);
+    await user.type(title, "Renamed Teaching");
     await user.click(screen.getByTestId("more-actions-trigger"));
     const menu = screen.getByTestId("more-actions");
     expect(within(menu).getByRole("menuitem", { name: "Render only" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Push to SermonAudio" })).toBeNull();
     expect(within(menu).getByTestId("show-completed-view")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByTestId("approve-primary"));
+    await waitFor(() =>
+      expect(api.updateSermon).toHaveBeenCalledWith(
+        "s-1",
+        expect.objectContaining({ title: "Renamed Teaching" }),
+      ),
+    );
+    await waitFor(() => expect(writeApi.applyPlan).toHaveBeenCalled());
+    const applyCalls = vi.mocked(writeApi.applyPlan).mock.calls;
+    expect(applyCalls[applyCalls.length - 1]?.[1]).toMatchObject({
+      render_only: false,
+      generate_metadata: false,
+    });
   });
 
   it("captures the approve job, invalidates workspace queries, and blocks a second approve", async () => {

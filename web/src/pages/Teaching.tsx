@@ -7,7 +7,7 @@ import { workspacePrimary, type WorkspacePrimary } from "../components/sermonAct
 import { ConfirmDialog, EmptyState, PageHeader, SkeletonList, buttonClass, type MenuItem } from "../components/ui";
 import { useToast, dismissToast } from "../components/toast";
 import { QueryError, lifecycleOfSermon, useJobsData, useSermonDetail, useSermonMedia, useSermonPlan, useSermonTranscript } from "../api/hooks";
-import { api, isLive, type ApiTrashRecord } from "../api/client";
+import { api, isLive, writeApi, type ApiTrashRecord } from "../api/client";
 import { fieldValue, useConfigSection } from "../api/useConfigSection";
 import { formatDuration, formatDurationValue } from "../utils/format";
 import { LIFECYCLE_META, type LifecycleState } from "../utils/lifecycle";
@@ -67,6 +67,8 @@ function TeachingWorkspace({ id }: { id?: string }) {
   const [copied, setCopied] = useState(false);
   const [editingOverride, setEditingOverride] = useState(false);
   const [detailsDraft, setDetailsDraft] = useState<DetailsDraft | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
+  const [manualPlanning, setManualPlanning] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab["id"]>("details");
 
   const { data: detail, isLoading, error, retry } = useSermonDetail(id);
@@ -88,7 +90,10 @@ function TeachingWorkspace({ id }: { id?: string }) {
   const lifecycleSermon = sermon ? { ...sermon, plan_status: plan?.status ?? sermon.plan_status } : undefined;
   const state: LifecycleState = !lifecycleSermon ? "draft" : sermon?.status === "processed" || sermon?.edit_status === "uploaded" ? "published" : lifecycleOfSermon(lifecycleSermon);
   const hasRender = !!media.byKind.processed?.available;
-  const primary = workspacePrimary({ state, hasPlan: !!plan, hasRender });
+  const primary: WorkspacePrimary =
+    state === "published" && editingOverride
+      ? { kind: "approve", label: "Finalize & upload" }
+      : workspacePrimary({ state, hasPlan: !!plan, hasRender });
   const activeJob = jobs.data?.active.find((job) => job.parameters?.sermon_id === sermon?.id);
   const jobHref = activeJob ? `/activity/${activeJob.id}` : "/activity";
   const showCompleted = state === "published" && !editingOverride;
@@ -262,9 +267,33 @@ function TeachingWorkspace({ id }: { id?: string }) {
       { id: "files", label: "Files", content: view.files },
       { id: "history", label: "History", content: view.history },
     ];
-    const runPrimary = () => {
-      if (primary.kind === "approve") view.actions.approve(view.editor, false);
-      else if (primary.kind === "publish" || primary.kind === "publish-draft") publish();
+    const runPrimary = async () => {
+      if (primary.kind === "approve") {
+        if (state === "published") {
+          setFinalizing(true);
+          try {
+            if (detailsDraft) {
+              await saveDetails({
+                title: detailsDraft.title,
+                speaker: detailsDraft.speaker,
+                series_title: detailsDraft.series,
+                recorded_date: detailsDraft.date,
+                description: detailsDraft.description,
+                hashtags: detailsDraft.hashtags,
+              });
+            }
+            view.actions.approve(view.editor, false, false);
+          } catch {
+            return;
+          } finally {
+            setFinalizing(false);
+          }
+          return;
+        }
+        view.actions.approve(view.editor, false);
+        return;
+      }
+      if (primary.kind === "publish" || primary.kind === "publish-draft") publish();
       else if (primary.kind === "detect") detectPlan();
     };
     const menu = moreMenu([
@@ -295,7 +324,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
           onSendBack: dialogs.openNotes,
           menu,
           disabled: primary.kind === "approve" && view.editor.errors.length > 0,
-          busy: view.actions.applying || queueing,
+          busy: view.actions.applying || queueing || finalizing,
         })}
       </div>
     );
@@ -356,21 +385,70 @@ function TeachingWorkspace({ id }: { id?: string }) {
         </SermonReview>
       ) : (
         shell({
-          body: <EmptyState title="No edit plan yet" body="Detect the opening and closing cuts, then review and approve them before the recording is re-rendered." />,
+          body: (
+      <div className="flex flex-col gap-4">
+        <SermonCompleted sermon={sermon} media={media} isLive={isLive} />
+        <EmptyState
+      title="No edit plan yet"
+      body="Detect the opening and closing cuts, or start a manual plan and adjust the trims yourself."
+      action={
+        <button
+          type="button"
+          className={buttonClass("secondary")}
+          disabled={manualPlanning}
+          onClick={async () => {
+            if (!id) return;
+            if (!isLive) {
+              showToast("Manual editing is available in the live console.");
+              return;
+            }
+            const seconds = detail?.durationSeconds;
+            if (!seconds) {
+              showToast("The recording duration is not available yet.", "error");
+              return;
+            }
+            setManualPlanning(true);
+            try {
+              await writeApi.applyPlan(id, {
+                start: 0,
+                end: seconds,
+                audio_offset: 0,
+                render_only: true,
+                re_detect: false,
+                enhance_audio: false,
+                generate_metadata: false,
+                remove_segments: [],
+              });
+              void queryClient.invalidateQueries({ queryKey: ["sermon-plan", id] });
+              void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+              showToast("Manual edit ready. Adjust the trims, then finalize.");
+            } catch (error) {
+              showToast(`Could not start a manual edit: ${(error as Error).message}`, "error");
+            } finally {
+              setManualPlanning(false);
+            }
+          }}
+        >
+          {manualPlanning ? "Preparing manual edit…" : "Manual edit"}
+        </button>
+      }
+    />
+      </div>
+    ),
           tabs: <WorkspaceTabs tabs={[
             { id: "details", label: "Details", content: <DetailsForm sermon={sermon} description={detail?.description ?? null} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!desktop} draft={detailsDraft} onDraftChange={setDetailsDraft} onSaveDetails={saveDetails} onToast={showToast} /> },
             { id: "transcript", label: "Transcript", content: <TranscriptPanel sermonId={sermon.id} isLive={isLive} transcript={transcriptState} onSeek={() => undefined} /> },
             { id: "files", label: "Files", content: <FilesPanel sermonId={sermon.id} media={media} isLive={isLive} /> },
             { id: "history", label: "History", content: <p className="text-sm text-muted">No edit history recorded.</p> },
           ]} active={activeTab} onChange={setActiveTab} />,
-          actionPrimary: primary,
+          actionPrimary: { kind: "detect", label: "Run cut detection" },
           onPrimary: detectPlan,
           menu: moreMenu([
             { label: "History", onSelect: () => setActiveTab("history") },
             ...(desktop ? [{ label: "Replace recording", onSelect: dialogs.openReplace, testId: "replace-recording" }] : []),
             { label: "Delete", onSelect: () => setConfirmDelete(true), danger: true, testId: "delete-sermon" },
           ]),
-          busy: queueing || detectingPlan,
+          busy: queueing || detectingPlan || manualPlanning,
         })
       )}
       {dialogs.dialogs}

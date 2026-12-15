@@ -487,11 +487,14 @@ def _resolve_compute_type(requested: Any, device: str) -> str:
     default: int8 on CPU, float16 on CUDA. float16 halves the large-model
     weight footprint versus float32 and keeps an 8 GB card inside its budget.
     """
-    if isinstance(requested, str) and requested.strip().lower() in _VALID_COMPUTE_TYPES:
+    is_cuda = isinstance(device, str) and device.startswith("cuda")
+    if isinstance(requested, str):
         requested = requested.strip().lower()
-        if requested != "auto":
+        if requested in _VALID_COMPUTE_TYPES and requested != "auto":
+            if not is_cuda and requested in {"float16", "int8_float16"}:
+                return "int8"
             return requested
-    return _DEFAULT_COMPUTE_TYPE.get(device, "int8")
+    return _DEFAULT_COMPUTE_TYPE["cuda"] if is_cuda else _DEFAULT_COMPUTE_TYPE.get(device, "int8")
 
 
 def _is_cuda_out_of_memory(exc: BaseException) -> bool:

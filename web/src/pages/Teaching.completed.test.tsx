@@ -221,10 +221,11 @@ describe("Teaching published body", () => {
     await user.click(screen.getByTestId("more-actions-trigger"));
     await user.click(screen.getByTestId("edit-sermon"));
     expect(screen.getByTestId("sermon-review")).toBeTruthy();
-    expect(screen.queryByTestId("approve-primary")).toBeNull();
+    expect(screen.getByTestId("approve-primary")).toHaveTextContent("Finalize & upload");
     await user.click(screen.getByTestId("more-actions-trigger"));
     await user.click(screen.getByTestId("show-completed-view"));
     expect(screen.getByTestId("sermon-completed")).toBeTruthy();
+    expect(screen.queryByTestId("approve-primary")).toBeNull();
   });
 });
 
