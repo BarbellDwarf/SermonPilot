@@ -1,0 +1,40 @@
+# Hydra host deployment of the SermonPilot console (CUDA image).
+#
+# Run from this directory. Secrets live in ./.env (gitignored, never committed);
+# copy env.example to .env and fill it before the first run.
+#
+# The defaults mirror the container that has been running on hydra since
+# 2026-11-28. Override any SERMONPILOT_* variable in .env or the shell.
+
+name: sermonpilot
+
+services:
+  sermonpilot:
+    image: ${SERMONPILOT_IMAGE:-sermonpilot:v1.9.4-console-cuda}
+    container_name: ${SERMONPILOT_CONTAINER:-sermonpilot}
+    restart: unless-stopped
+    ports:
+      - "${SERMONPILOT_BIND:-0.0.0.0}:${SERMONPILOT_PORT:-8504}:8504"
+    env_file:
+      - .env
+    volumes:
+      - ${SERMONPILOT_DATA_DIR:-/mnt/cache/stacks/SermonPilot/data}:/data
+      - ${SERMONPILOT_LOGS_DIR:-/mnt/cache/stacks/SermonPilot/logs}:/app/logs
+      - ${SERMONPILOT_MODELS_DIR:-/mnt/user/docker-data/sermonpilot/models}:/models
+      - ${SERMONPILOT_API_CACHE_DIR:-/mnt/user/docker-data/sermonpilot/api_cache}:/app/api_cache
+      - ${SERMONPILOT_OUTPUT_DIR:-/mnt/user/docker-data/sermonpilot/processed_sermons}:/app/processed_sermons
+      - ${SERMONPILOT_RAW_INGEST_DIR:-/mnt/user/docker-data/sermonpilot/raw_ingest}:/data/raw_ingest
+      - ${SERMONPILOT_APP_CACHE_DIR:-/mnt/user/docker-data/sermonpilot/app_cache}:/home/sermonapp/.cache
+    shm_size: 64m
+    gpus: all
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8504/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "1"

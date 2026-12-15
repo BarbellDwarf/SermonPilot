@@ -33,13 +33,23 @@ describe("NewSermon demo mode", () => {
     expect(await screen.findByText("sample-sermon.mp3")).toBeTruthy();
   });
 
-  it("never reports a queued job when the console is not live", async () => {
+  it("keeps a real demo file name local and never reports a queued job", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    const file = new File(["audio-bytes"], "real-sermon.mp3", { type: "audio/mpeg" });
+    await user.upload(screen.getByLabelText("Choose a teaching file"), file);
+    expect(screen.getByLabelText("Selection summary").textContent).toContain(
+      "Upload · real-sermon.mp3",
+    );
+    expect(screen.getByText(/Demo only: the file name is shown/)).toBeTruthy();
+    expect(screen.getByLabelText("Selection summary").textContent).toContain("Demo preview");
+    expect(screen.getByLabelText("Selection summary").textContent).not.toContain(
+      "sample-sermon-upload.mp3",
+    );
+
     await user.type(screen.getByLabelText("Title (required)"), "Sample Title");
     await user.type(screen.getByRole("combobox", { name: "Speaker" }), "Sample Speaker");
     fireEvent.change(screen.getByLabelText("Date (required)"), {

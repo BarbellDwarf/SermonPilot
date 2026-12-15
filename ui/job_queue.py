@@ -118,9 +118,12 @@ _JOB_OPTIONAL_COLUMNS: dict[str, str] = {
     "cancelled": "INTEGER DEFAULT 0",
     "owner_id": "TEXT",
     "heartbeat_at": "TIMESTAMP",
+    "retry_of": "TEXT",
 }
 
 _JOB_WORKER_DISABLED_VALUES = frozenset({"0", "false", "no", "off"})
+
+_RETRY_INDEX_WARNED = False
 
 
 def _job_worker_enabled_from_env() -> bool:
@@ -244,6 +247,22 @@ def _ensure_job_columns(conn) -> set[str]:
             )
         except Exception:
             pass
+    if "retry_of" in present:
+        try:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_active_retry"
+                " ON background_jobs(retry_of)"
+                " WHERE retry_of IS NOT NULL AND status IN ('queued', 'running')"
+            )
+        except sqlite3.Error as exc:
+            global _RETRY_INDEX_WARNED
+            if not _RETRY_INDEX_WARNED:
+                _RETRY_INDEX_WARNED = True
+                logger.warning(
+                    "Could not create the active-retry unique index; retry dedupe "
+                    "may allow duplicate clones across processes: %s",
+                    exc,
+                )
     return present
 
 
@@ -482,6 +501,7 @@ class Job:
     priority: int = 5  # 1-10, higher is more priority
     cancelled: bool = False
     user_id: str | None = None
+    retry_of: str | None = None
 
     def __post_init__(self):
         if self.logs is None:
@@ -622,6 +642,7 @@ class JobQueue:
         self._owns_lease = False
         self._jobs: dict[str, Job] = {}
         self._queue_lock = threading.Lock()
+        self._retry_lock = threading.Lock()
         self._workers: list[threading.Thread] = []
         self._running = False
         self._shutdown_event = threading.Event()
@@ -937,9 +958,17 @@ class JobQueue:
         self._release_worker_lease()
         logger.info("Job queue stopped")
 
-    def add_job(self, job_type: JobType, title: str, description: str,
-                parameters: dict[str, Any] | None = None,
-                priority: int = 5, user_id: str | None = None) -> str:
+    def add_job(
+        self,
+        job_type: JobType,
+        title: str,
+        description: str,
+        parameters: dict[str, Any] | None = None,
+        priority: int = 5,
+        user_id: str | None = None,
+        log_lines: list[str] | None = None,
+        retry_of: str | None = None,
+    ) -> str:
         """Add a new job to the queue"""
         job_id = str(uuid.uuid4())
 
@@ -954,17 +983,25 @@ class JobQueue:
             parameters=parameters or {},
             priority=priority,
             user_id=user_id,
+            retry_of=retry_of,
         )
+        job.add_log(f"Job created: {title}")
+        for line in log_lines or []:
+            job.add_log(line)
 
         # Persist before publishing to the queue so workers only ever see a
         # job whose initial state is already durable, and so the SQLite write
         # never happens under the queue lock.
-        self._save_job_to_db(job)
+        saved = self._save_job_to_db(job)
+        if not saved and retry_of is not None:
+            # Another process won the retry race; its clone is the one to use.
+            existing = self._active_retry_clone(retry_of)
+            if existing is not None:
+                return existing
 
         with self._queue_lock:
             self._jobs[job_id] = job
 
-        job.add_log(f"Job created: {title}")
         logger.info(f"Added job {job_id}: {title}")
 
         return job_id
@@ -1064,6 +1101,75 @@ class JobQueue:
             finally:
                 job._retrying = False
         return retried
+
+    def _active_retry_clone(self, job_id: str) -> str | None:
+        """Return an existing queued/running clone of ``job_id``, if any.
+
+        Paused clones are deliberately not active: nothing pauses a retry
+        clone today, and a paused clone should not hold a fresh retry back.
+        """
+        if self.db is not None:
+            try:
+                with self.db.get_connection() as conn:
+                    _ensure_job_columns(conn)
+                    row = conn.execute(
+                        "SELECT id FROM background_jobs"
+                        " WHERE retry_of = ? AND status IN ('queued', 'running')"
+                        " ORDER BY created_at LIMIT 1",
+                        (job_id,),
+                    ).fetchone()
+                return str(row["id"]) if row is not None else None
+            except Exception as exc:
+                logger.warning("Could not look up a retry clone for %s: %s", job_id, exc)
+                return None
+        with self._queue_lock:
+            for candidate in self._jobs.values():
+                if candidate.retry_of == job_id and candidate.status in (
+                    JobStatus.QUEUED,
+                    JobStatus.RUNNING,
+                ):
+                    return candidate.id
+        return None
+
+    def retry_job_clone(self, job_id: str) -> str | None:
+        """Queue a new job from a failed or cancelled row, preserving its history.
+
+        A retry is idempotent while its clone is still queued or running: a
+        second request returns that clone instead of stacking another. The
+        original row and its logs are never modified; the clone carries a
+        ``retry_of`` marker for the lookup.
+        """
+        job = None
+        if self.db is not None:
+            with self.db.get_connection() as conn:
+                row = conn.execute(
+                    "SELECT * FROM background_jobs WHERE id = ?", (job_id,)
+                ).fetchone()
+            if row is not None:
+                job = self._job_from_row(row)
+        if job is None:
+            with self._queue_lock:
+                job = self._jobs.get(job_id)
+        if (
+            job is None
+            or not job.can_retry
+            or job.status not in (JobStatus.FAILED, JobStatus.CANCELLED)
+        ):
+            return None
+        with self._retry_lock:
+            existing = self._active_retry_clone(job_id)
+            if existing is not None:
+                return existing
+            return self.add_job(
+                job.type,
+                job.title,
+                job.description,
+                parameters=job.parameters,
+                priority=job.priority,
+                user_id=job.user_id,
+                log_lines=[f"Retry of job {job_id}"],
+                retry_of=job_id,
+            )
 
     def clear_completed_jobs(self) -> int:
         """Remove terminal jobs (completed, cancelled, failed) from queue"""
@@ -1544,10 +1650,10 @@ class JobQueue:
         from job_executors import get_executor
         return get_executor(job_type)
 
-    def _save_job_to_db(self, job: Job):
-        """Save job to database"""
+    def _save_job_to_db(self, job: Job) -> bool:
+        """Save job to database; False when the write was rejected or failed."""
         if not self.db:
-            return
+            return True
 
         try:
             # Serialize writes so a debounced flush can never overwrite a newer
@@ -1611,6 +1717,9 @@ class JobQueue:
                     if "cancelled" in present:
                         fields.append("cancelled")
                         values.append(1 if job.cancelled else 0)
+                    if "retry_of" in present:
+                        fields.append("retry_of")
+                        values.append(job.retry_of)
                     placeholders = ",".join("?" for _ in fields)
                     # Upsert with a sticky cancel: a worker's periodic save can
                     # race a cancel from another process, so the stored flag is
@@ -1636,9 +1745,25 @@ class JobQueue:
                         values,
                     )
                     conn.commit()
+                    return True
+        except sqlite3.IntegrityError as e:
+            if job.retry_of is not None:
+                # The active-retry index rejected a second clone; the winner
+                # is fetched by add_job's fallback, so this is expected.
+                logger.info(
+                    "Retry clone for %s is already active; reusing it: %s",
+                    job.retry_of,
+                    e,
+                )
+            else:
+                logger.error(f"Failed to save job {job.id} to database: {e}")
+                job.add_log(f"Failed to save job to database: {e}")
+            return False
         except Exception as e:
             logger.error(f"Failed to save job {job.id} to database: {e}")
             job.add_log(f"Failed to save job to database: {e}")
+            return False
+        return True
 
     def _job_from_row(self, row) -> Job | None:
         """Convert a background_jobs row into a Job, None when unparsable."""
@@ -1683,6 +1808,7 @@ class JobQueue:
                 'can_cancel': bool(row['can_cancel']),
                 'can_retry': bool(row['can_retry']),
                 'priority': row['priority'],
+                'retry_of': row['retry_of'] if 'retry_of' in row.keys() else None,
             }
             if row['result']:
                 result_data = json.loads(row['result'])

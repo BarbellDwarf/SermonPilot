@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   isLive,
   promptsApi,
@@ -98,6 +98,8 @@ export function PromptTemplatesSection({ show }: { show: (m: string) => void }) 
   const [busy, setBusy] = useState(false);
   const [pendingReset, setPendingReset] = useState<TaskKey | null>(null);
   const [activeTask, setActiveTask] = useState<TaskKey>("title");
+  const savingRef = useRef(false);
+  const editedDuringSave = useRef(false);
   const dirty = JSON.stringify(cur) !== JSON.stringify(saved);
   const activeDef = TASKS.find((t) => t.key === activeTask) ?? TASKS[0];
   const activeDraft = cur[activeTask];
@@ -123,30 +125,33 @@ export function PromptTemplatesSection({ show }: { show: (m: string) => void }) 
     };
   }, [loaded]);
 
-  const setTask = (k: TaskKey, patch: Partial<TemplateDraft>) =>
+  const setTask = (k: TaskKey, patch: Partial<TemplateDraft>) => {
+    if (savingRef.current) editedDuringSave.current = true;
     setCur((c) => ({ ...c, [k]: { ...c[k], ...patch } }));
+  };
 
-  const save = () => {
-    setSaved(cur);
+  const save = async () => {
     if (!isLive) {
+      setSaved(cur);
       show("Prompt templates saved (demo).");
       return;
     }
     setBusy(true);
-    void promptsApi
-      .put(toUpdate(cur))
-      .then((cfg) => {
-        const next = applyPromptsConfig(cfg);
-        setCur(next.tasks);
-        setSaved(next.tasks);
-        setBuiltin(next.builtin);
-        setBusy(false);
-        show("Prompt templates saved.");
-      })
-      .catch(() => {
-        setBusy(false);
-        show("Could not save prompt templates.");
-      });
+    savingRef.current = true;
+    editedDuringSave.current = false;
+    try {
+      const cfg = await promptsApi.put(toUpdate(cur));
+      const next = applyPromptsConfig(cfg);
+      if (!editedDuringSave.current) setCur(next.tasks);
+      setSaved(next.tasks);
+      setBuiltin(next.builtin);
+      show("Prompt templates saved.");
+    } catch (error) {
+      show(`Could not save prompt templates: ${(error as Error).message}`);
+    } finally {
+      savingRef.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -235,7 +240,7 @@ export function PromptTemplatesSection({ show }: { show: (m: string) => void }) 
         </div>
       </div>
 
-      <SaveBar dirty={dirty} saved={!dirty} busy={busy} onSave={save} />
+      <SaveBar dirty={dirty} busy={busy} onSave={save} label="Save prompt templates" />
 
       <ConfirmDialog
         open={pendingReset !== null}

@@ -63,10 +63,12 @@ def test_cpu_device_defaults_to_int8(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _resolve_compute_type("auto", device) == "int8"
 
 
-def test_explicit_compute_type_is_honoured_on_both_devices() -> None:
+def test_explicit_compute_type_is_remapped_for_cpu() -> None:
     assert _resolve_compute_type("float32", "cuda") == "float32"
     assert _resolve_compute_type("int8_float16", "cuda") == "int8_float16"
-    assert _resolve_compute_type("float16", "cpu") == "float16"
+    assert _resolve_compute_type("float16", "cuda") == "float16"
+    assert _resolve_compute_type("float16", "cpu") == "int8"
+    assert _resolve_compute_type("int8_float16", "cpu") == "int8"
     assert _resolve_compute_type("AUTO", "cuda") == "float16"
 
 

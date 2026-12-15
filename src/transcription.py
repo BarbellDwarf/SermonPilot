@@ -219,7 +219,7 @@ def _detect_device(preference: str = "auto", allow_rocm: bool = True) -> str:
 def _ensure_info_logging() -> None:
     """Make this module's INFO records visible without a root logger config.
 
-    The Streamlit worker never calls logging.basicConfig, so the root logger
+    The job worker never calls logging.basicConfig, so the root logger
     sits at WARNING with no handler and INFO stage logs (VRAM numbers) vanish.
     Pin this module's logger to INFO and attach a stderr handler only when the
     root logger has none, so CLI/verbose configurations keep their formatting.
@@ -487,11 +487,14 @@ def _resolve_compute_type(requested: Any, device: str) -> str:
     default: int8 on CPU, float16 on CUDA. float16 halves the large-model
     weight footprint versus float32 and keeps an 8 GB card inside its budget.
     """
-    if isinstance(requested, str) and requested.strip().lower() in _VALID_COMPUTE_TYPES:
+    is_cuda = isinstance(device, str) and device.startswith("cuda")
+    if isinstance(requested, str):
         requested = requested.strip().lower()
-        if requested != "auto":
+        if requested in _VALID_COMPUTE_TYPES and requested != "auto":
+            if not is_cuda and requested in {"float16", "int8_float16"}:
+                return "int8"
             return requested
-    return _DEFAULT_COMPUTE_TYPE.get(device, "int8")
+    return _DEFAULT_COMPUTE_TYPE["cuda"] if is_cuda else _DEFAULT_COMPUTE_TYPE.get(device, "int8")
 
 
 def _is_cuda_out_of_memory(exc: BaseException) -> bool:
@@ -557,7 +560,7 @@ def _with_gpu_release(fn):
     """Release cached CUDA memory after a local transcription backend returns.
 
     PyTorch keeps reserved blocks in its caching allocator; without an explicit
-    empty_cache the Streamlit process holds several GB after the job finishes
+    empty_cache the worker process holds several GB after the job finishes
     and the next model load OOMs.
     """
 
