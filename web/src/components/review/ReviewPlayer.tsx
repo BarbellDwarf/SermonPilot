@@ -254,7 +254,7 @@ export function ReviewPlayerBody({
                 ))}
               </div>
               <details className="rounded-md border border-line bg-ink p-3">
-                <summary className="cursor-pointer px-1 text-sm font-semibold">Exact times</summary>
+                <summary className="inline-flex min-h-[44px] cursor-pointer items-center px-1 text-sm font-semibold">Exact times</summary>
                 <fieldset className="mt-2">
                   <legend className="px-1 text-sm font-semibold">Start &amp; end</legend>
                   <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">

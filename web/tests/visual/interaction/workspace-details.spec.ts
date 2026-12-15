@@ -20,7 +20,7 @@ test("details stay editable at the 1024 boundary", async ({ page }, testInfo) =>
   await expect(details.getByRole("button", { name: "Save details" })).toBeVisible();
 });
 
-test("keeps an unsaved details draft across the 1440 to 768 read-only switch", async ({ page }, testInfo) => {
+test("keeps an unsaved details draft across the 1440 to 768 layout switch", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop only");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/teaching/s-01");
@@ -31,8 +31,11 @@ test("keeps an unsaved details draft across the 1440 to 768 read-only switch", a
   await page.setViewportSize({ width: 768, height: 1024 });
   const accordion = page.getByTestId("workspace-accordion-details");
   await expect(accordion).toBeVisible();
-  await expect(page.getByTestId("detail-title")).toContainText("Unsaved draft title");
-  await expect(page.getByTestId("detail-speaker")).toContainText("Unsaved draft speaker");
+  if (!(await accordion.evaluate((element) => (element as HTMLDetailsElement).open))) {
+    await accordion.locator("summary").click();
+  }
+  await expect(accordion.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Unsaved draft title");
+  await expect(accordion.getByRole("textbox", { name: "Speaker", exact: true })).toHaveValue("Unsaved draft speaker");
 
   await page.setViewportSize({ width: 1440, height: 900 });
   const editable = page.getByRole("tabpanel", { name: "Details" });
@@ -40,16 +43,16 @@ test("keeps an unsaved details draft across the 1440 to 768 read-only switch", a
   await expect(editable.getByRole("textbox", { name: "Speaker", exact: true })).toHaveValue("Unsaved draft speaker");
 });
 
-test("tablet and mobile details stay read-only and send-back traps focus", async ({ page }, testInfo) => {
+test("tablet and mobile details are editable and send-back traps focus", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "below 1024 only");
   await page.goto("/teaching/s-01");
   const details = page.getByTestId("workspace-accordion-details");
   if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
     await details.locator("summary").click();
   }
-  await expect(details.getByText("Speaker A")).toBeVisible();
-  await expect(details.getByRole("textbox")).toHaveCount(0);
-  const sendBack = details.getByRole("button", { name: "Send back with note" });
+  await expect(details.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
+  await expect(details.getByRole("textbox", { name: "Speaker", exact: true })).toHaveValue("Speaker A");
+  const sendBack = page.getByTestId("approval-bar").getByRole("button", { name: "Send back with note" });
   await sendBack.click();
   const dialog = page.getByRole("dialog", { name: "Send back with note" });
   await expect(dialog).toBeVisible();
