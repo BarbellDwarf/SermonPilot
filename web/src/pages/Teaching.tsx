@@ -35,19 +35,8 @@ export function describeDeleteOutcome(records: ApiTrashRecord[]): string {
   return parts.join(" ");
 }
 
-function useDesktopWorkspace(): boolean {
-  const [desktop, setDesktop] = useState(() =>
-    typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px)").matches,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(min-width: 1024px)");
-    const update = () => setDesktop(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return desktop;
+function useEditingEnabled(): boolean {
+  return true;
 }
 
 export function Teaching() {
@@ -58,7 +47,7 @@ export function Teaching() {
 function TeachingWorkspace({ id }: { id?: string }) {
   const notify = useToast();
   const queryClient = useQueryClient();
-  const desktop = useDesktopWorkspace();
+  const editingEnabled = useEditingEnabled();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -298,16 +287,16 @@ function TeachingWorkspace({ id }: { id?: string }) {
     };
     const menu = moreMenu([
       ...(view.onShowCompleted ? [{ label: "Back to published view", onSelect: view.onShowCompleted, testId: "show-completed-view" }] : []),
-      ...(desktop ? [
+      ...(editingEnabled ? [
         { label: "Render only", onSelect: () => view.actions.approve(view.editor, true), disabled: view.actions.applying || state === "processing" || !!queuedJob || view.editor.errors.length > 0, testId: "render-only-action" },
         ...(view.actions.actions.canUploadExisting ? [{ label: view.actions.uploading ? "Uploading…" : "Upload existing render", onSelect: () => view.actions.uploadExisting(false), disabled: view.actions.applying || view.actions.uploading || !!queuedJob, testId: "upload-existing-render" }] : []),
       ] : []),
       { label: "Send back with note", onSelect: dialogs.openNotes, disabled: !!queuedJob },
-      ...(desktop ? [
+      ...(editingEnabled ? [
         { label: "Re-detect", onSelect: view.actions.reDetect, disabled: view.actions.refining || !!queuedJob },
       ] : []),
       { label: "History", onSelect: () => setActiveTab("history"), testId: "open-history" },
-      ...(desktop ? [
+      ...(editingEnabled ? [
         { label: "Regenerate description", onSelect: () => void regenerateDescription(), disabled: !!queuedJob },
         { label: "Push metadata", onSelect: () => void pushMetadata(), disabled: !!queuedJob },
         { label: "Replace recording", onSelect: dialogs.openReplace, disabled: !!queuedJob, testId: "replace-recording" },
@@ -331,13 +320,13 @@ function TeachingWorkspace({ id }: { id?: string }) {
   };
 
   const completedTabs: WorkspaceTab[] = [
-    { id: "details", label: "Details", content: <CompletedDetails sermon={sermon} description={detail?.description ?? null} descriptionNeedsReview={detail?.descriptionNeedsReview ?? false} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!desktop} draft={detailsDraft} onDraftChange={setDetailsDraft} sermonaudioId={detail?.sermonaudioId ?? null} uploadedAt={detail?.uploadedAt ?? null} bibleText={detail?.bibleText ?? null} scriptureReference={detail?.scriptureReference ?? null} onSaveDetails={saveDetails} onRegenerateDescription={regenerateDescription} onToast={showToast} /> },
+    { id: "details", label: "Details", content: <CompletedDetails sermon={sermon} description={detail?.description ?? null} descriptionNeedsReview={detail?.descriptionNeedsReview ?? false} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!editingEnabled} draft={detailsDraft} onDraftChange={setDetailsDraft} sermonaudioId={detail?.sermonaudioId ?? null} uploadedAt={detail?.uploadedAt ?? null} bibleText={detail?.bibleText ?? null} scriptureReference={detail?.scriptureReference ?? null} onSaveDetails={saveDetails} onRegenerateDescription={regenerateDescription} onToast={showToast} /> },
     { id: "transcript", label: "Transcript", content: <TranscriptPanel sermonId={sermon.id} isLive={isLive} transcript={transcriptState} onSeek={() => undefined} /> },
     { id: "files", label: "Files", content: <FilesPanel sermonId={sermon.id} media={media} isLive={isLive} /> },
     { id: "history", label: "History", content: plan ? <HistoryPanel plan={plan} history={planHistory} noteRows={[]} statusLog={[]} /> : <p className="text-sm text-muted">No edit history recorded.</p> },
   ];
   const completedMenu = moreMenu([
-    ...(desktop ? [
+    ...(editingEnabled ? [
       { label: "Edit teaching", onSelect: () => setEditingOverride(true), testId: "edit-sermon" },
       { label: "Regenerate description", onSelect: () => void regenerateDescription(), disabled: !!queuedJob },
       { label: "Push metadata", onSelect: () => void pushMetadata(), disabled: !!queuedJob },
@@ -370,7 +359,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
           media={media}
           isLive={isLive}
           enhanceDefault={enhanceDefault}
-          readOnly={!desktop}
+          readOnly={!editingEnabled}
           detailsDraft={detailsDraft}
           onDetailsDraftChange={setDetailsDraft}
           onSaveDetails={saveDetails}
@@ -436,7 +425,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
       </div>
     ),
           tabs: <WorkspaceTabs tabs={[
-            { id: "details", label: "Details", content: <DetailsForm sermon={sermon} description={detail?.description ?? null} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!desktop} draft={detailsDraft} onDraftChange={setDetailsDraft} onSaveDetails={saveDetails} onToast={showToast} /> },
+            { id: "details", label: "Details", content: <DetailsForm sermon={sermon} description={detail?.description ?? null} hashtags={detail?.hashtags ?? null} isLive={isLive} readOnly={!editingEnabled} draft={detailsDraft} onDraftChange={setDetailsDraft} onSaveDetails={saveDetails} onToast={showToast} /> },
             { id: "transcript", label: "Transcript", content: <TranscriptPanel sermonId={sermon.id} isLive={isLive} transcript={transcriptState} onSeek={() => undefined} /> },
             { id: "files", label: "Files", content: <FilesPanel sermonId={sermon.id} media={media} isLive={isLive} /> },
             { id: "history", label: "History", content: <p className="text-sm text-muted">No edit history recorded.</p> },
@@ -445,7 +434,7 @@ function TeachingWorkspace({ id }: { id?: string }) {
           onPrimary: detectPlan,
           menu: moreMenu([
             { label: "History", onSelect: () => setActiveTab("history") },
-            ...(desktop ? [{ label: "Replace recording", onSelect: dialogs.openReplace, testId: "replace-recording" }] : []),
+            ...(editingEnabled ? [{ label: "Replace recording", onSelect: dialogs.openReplace, testId: "replace-recording" }] : []),
             { label: "Delete", onSelect: () => setConfirmDelete(true), danger: true, testId: "delete-sermon" },
           ]),
           busy: queueing || detectingPlan || manualPlanning,

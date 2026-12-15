@@ -1,17 +1,16 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("read-only teaching review below 1024", () => {
+test.describe("teaching review below 1024", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "mobile and tablet only");
   });
 
-  test("keeps the plan read-only and the action bar above navigation", async ({ page }) => {
+  test("shows editing controls and keeps the action bar above navigation", async ({ page }) => {
     await page.goto("/teaching/s-01");
     await expect(page.getByTestId("approve-primary")).toBeVisible();
     await expect(page.getByTestId("approval-bar").getByRole("button", { name: "Send back with note" })).toBeVisible();
-    await expect(page.getByTestId("timeline")).toHaveCount(0);
-    await expect(page.getByTestId("cut-toggle-start")).toHaveCount(0);
-    await expect(page.getByTestId("cut-menu-interior-0")).toHaveCount(0);
+    await expect(page.getByTestId("timeline")).toBeVisible();
+    await expect(page.getByTestId("cut-toggle-start")).toBeVisible();
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.getByTestId("workspace-accordion-details")).toBeVisible();
 
@@ -47,7 +46,7 @@ test.describe("read-only teaching review below 1024", () => {
     await expect(page.getByTestId("timeline")).toBeVisible();
     await expect(page.getByRole("tablist")).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId("timeline")).toHaveCount(0);
+    await expect(page.getByTestId("timeline")).toBeVisible();
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.getByTestId("workspace-accordion-details")).toBeVisible();
   });

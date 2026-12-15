@@ -680,7 +680,7 @@ export function Timeline({
           />
           <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-accent" />
         </button>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between px-1 font-mono text-xs text-muted">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between px-7 font-mono text-xs text-muted">
           <span>{shortCut(0)}</span>
           <span>{shortCut(span / 2)}</span>
           <span>{shortCut(span)}</span>
@@ -720,7 +720,7 @@ export function Timeline({
               type="button"
               aria-pressed={zoomSec === option.value}
               onClick={() => setZoomSec(option.value)}
-              className={`min-h-[44px] rounded-md border px-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border px-2 text-xs font-semibold transition-colors ${
                 zoomSec === option.value
                   ? "border-accent bg-accent/15 text-mist"
                   : "border-line bg-raised text-mist hover:border-accent"
